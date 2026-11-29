@@ -1,4 +1,4 @@
-from simulator import DEFAULT_MSP_PARAMS, MetapopSEIR, calibrate_p, run_scenario
+from simulator import DEFAULT_MSP_PARAMS, MetapopSEIR, calibrate_p, run_scenario, effective_R
 from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
@@ -29,6 +29,8 @@ sim.plot_results() # may need to edit this function according to what we're doin
 
 # run many simulations and track infections
 infections, sim = run_scenario(params, n_reps=300)
+# track effective R along simulations
+effective_R = effective_R(sim)
 
 # we'll need to repeat the above code for each of our 3 scenarios or for the sliders 
 # scenario 1: normal mixing

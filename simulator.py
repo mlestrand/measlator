@@ -322,3 +322,8 @@ def run_scenario(params, n_reps=300):
         sim.simulate()
         sizes[r] = sim.S_to_E.sum()
     return sizes, sim
+
+def effective_R(sim):
+    """Reproduction number at t=0 given vaccination (uses initial susceptibles)."""
+    M = sim.C * (sim.S[0][:, None] / sim.N[None, :])
+    return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(M)))
