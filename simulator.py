@@ -35,7 +35,7 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         'incubation_period': 10.5,
         'infectious_period': 5,
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
-        'contact_matrix': [[]], # add contact matrix here 
+        'contact_matrix': [[7.9]], # add contact matrix here 
         'population': [500], # need to edit with CO data
         'I0': [1], # start with one initial infection, but in which group??
         'vax_prop': [0.85],  # need to edit with CO data
@@ -87,9 +87,11 @@ class MetapopSEIR:
 
         # Next-generation matrix (per unit beta and infectious period), fully susceptible population
         M = self.C * (self.N[:, None] / self.N[None, :])
+        # largest eigenvalue is avg number of people one infectious person reaches per day in the long run
         rho = np.max(np.abs(np.linalg.eigvals(M)))
 
         # Disease parameters
+        # solve for beta given R0 
         beta = params['R0'] / (params["infectious_period"] * rho)
 
         self.beta = beta  # transmission rate
@@ -289,3 +291,15 @@ class MetapopSEIR:
         plt.tight_layout()
         plt.show()
 
+
+# 3. run the simulator 
+
+def run_scenario(params, n_reps=300):
+    """Run n_reps stochastic replicates; return total infections per replicate and the simulator."""
+    sim = MetapopSEIR(params)
+    sizes = np.zeros(n_reps)
+    for r in range(n_reps):
+        sim.clear()
+        sim.simulate()
+        sizes[r] = sim.S_to_E.sum()
+    return sizes, sim
