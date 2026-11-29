@@ -2,34 +2,29 @@
 import pandas as pd
 import numpy as np
 import matplotlib as plt
+from typing import TypedDict
 
 
 # 1. set parameters (beta, gamma, etc.)
-# epiEngage uses a dictionary to store values
-# we'll maybe have to use matrices for our different groups 
 
-# epiEngage code: 
-# (need to edit, e.g. we're not using a separate vaccinated compartment)
+# setting up the types for all our parameters in a dictionary: 
 class MeaslesParameters(TypedDict):
     R0: float
     incubation_period: float
     infectious_period: float
-    incubation_period_vaccinated: float
-    infectious_period_vaccinated: float
-    relative_infectiousness_vaccinated: float
     vaccine_efficacy: float
-    school_contacts: float
-    other_contacts: float
+    contact_matrix: list[list[float]]   # C[i][j] = daily contacts a person in group i has with group j
     population: list[int]
     I0: list[int]
     vax_prop: list[float]
-    threshold_values: list[int]
     sim_duration_days: int
     time_step_days: float
     is_stochastic: bool
     simulation_seed: int
 
 
+# setting the actual values for all of our parameters: 
+# [epiEngage's starting values] 
 # https://www.cdc.gov/measles/hcp/communication-resources/clinical-diagnosis-fact-sheet.html
 # Incubation: 11.5 days, so first symptoms 11.5 days since t0
 # Rash starts: 3 days after first symptoms, so 14.5 since t0
@@ -39,16 +34,11 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         'R0': 15.0,  # transmission rate
         'incubation_period': 10.5,
         'infectious_period': 5,
-        'incubation_period_vaccinated': 10.5,
-        'infectious_period_vaccinated': 5,
-        'relative_infectiousness_vaccinated': 0.05,  # 0 means no infection from vaccinated
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
-        'school_contacts': 5.63424,
-        'other_contacts': 2.2823,
-        'population': [500], 
-        'I0': [1],
-        'vax_prop': [0.85],  # number between 0 and 1
-        'threshold_values': [10],  # outbreak threshold, only first value used for now
+        'contact_matrix': [[]], # add contact matrix here 
+        'population': [500], # need to edit with CO data
+        'I0': [1], # start with one initial infection, but in which group??
+        'vax_prop': [0.85],  # need to edit with CO data
         'sim_duration_days': 250,
         'time_step_days': 0.25,
         'is_stochastic': True,  # False for deterministic,
@@ -59,7 +49,7 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
 
 # 2. create the simulator 
 
-# epiEngage code:
+# epiEngage code/framework:
 class MetapopSEIR:
 
     def __init__(self,
@@ -92,13 +82,15 @@ class MetapopSEIR:
         else:
             self.RNG = None
 
-        # Number of contacts
-        self.school_contacts = params['school_contacts']
-        self.other_contacts_base = params['other_contacts']
-        self.total_contacts = self.school_contacts + self.other_contacts_base
+        # Contacts 
+        self.C = np.array(params['contact_matrix'], dtype=float)
+
+        # Next-generation matrix (per unit beta and infectious period), fully susceptible population
+        M = self.C * (self.N[:, None] / self.N[None, :])
+        rho = np.max(np.abs(np.linalg.eigvals(M)))
 
         # Disease parameters
-        beta = params['R0'] / (params["infectious_period"] * self.total_contacts)
+        beta = params['R0'] / (params["infectious_period"] * rho)
 
         self.beta = beta  # transmission rate
         self.sigma = 1.0 / params["incubation_period"]  # rate of progression from E to I
@@ -143,7 +135,7 @@ class MetapopSEIR:
         """
         For a given compartment and a given rate, this calculates the number
         of individuals transitioning out of the compartment.
-        The calculations is either deterministic or stochastic.
+        The calculation is either deterministic or stochastic.
 
         Parameters
         ----------
@@ -163,10 +155,10 @@ class MetapopSEIR:
 
         if total_rate > 0:
             if self.is_stochastic:
-                delta = self.RNG.poisson(total_rate)
+                delta = self.RNG.poisson(total_rate) 
             else:
                 delta = total_rate
-            delta = min(delta, compartment_count)
+            delta = min(delta, compartment_count) # could potentially change to binomial but this protects from over-drawing
         else:
             delta = 0
 
@@ -192,8 +184,9 @@ class MetapopSEIR:
         t = self.current_step
         dt = self.dt
 
-        force_of_infection = self.total_contacts * dt * \
-                             (self.beta * self.I[t, ix_pop]) / self.N[ix_pop]
+        prevalence = self.I[t] / self.N     # vector: infectious fraction in each group
+        lam = self.beta * (self.C @ prevalence)   # per-day force of infection on each group
+        force_of_infection = lam[ix_pop] * dt
 
         dS_out = self.get_compartment_transition(force_of_infection, self.S[t, ix_pop])
         dE_out = self.get_compartment_transition(self.sigma * dt, self.E[t, ix_pop])
@@ -289,7 +282,7 @@ class MetapopSEIR:
             ax.plot(self.t, self.V[:, pop], label='Vaccinated (protected)', color='purple', linestyle='dashed')
             ax.set_xlabel('Time (days)')
             ax.set_ylabel('Number of individuals')
-            ax.set_title(f'Population {pop + 1} SEPIR Dynamics')
+            ax.set_title(f'Population {pop + 1} SEIR Dynamics')
             ax.legend()
             ax.grid(True)
 
