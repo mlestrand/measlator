@@ -20,7 +20,6 @@ class MeaslesParameters(TypedDict):
     vax_prop: list[float]
     sim_duration_days: int
     time_step_days: float
-    is_stochastic: bool
     simulation_seed: int
     save_all_transitions: bool
 
@@ -35,16 +34,15 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
     {
         'R0': 15.0,  
         'p': None, # will be set initially with baseline contact matrix and R0
-        'incubation_period': 10.5,
-        'infectious_period': 5,
+        'incubation_period': 10.5, # 1/sigma
+        'infectious_period': 8, # 1/gamma 
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
-        'contact_matrix': [[7.9]], # contact matrix will be here 
+        'contact_matrix': [[7.9]], # override in run_simulator  
         'population': [500], # override with CO data
         'I0': [1], # override depending on where we want infection(s) to start
         'vax_prop': [0.85],  # override with CO data
         'sim_duration_days': 250,
         'time_step_days': 0.25,
-        'is_stochastic': True,  # False for deterministic,
         "simulation_seed": 147125098488,
         "save_all_transitions": False
     }
@@ -87,13 +85,8 @@ class MetapopSEIR:
         self.n_steps = 1 + int(
             params['sim_duration_days'] / self.dt)  # number of time steps
 
-        # Stochastic simulations
-        self.is_stochastic = params['is_stochastic']
-        if self.is_stochastic:
-            # self.RNG = np.random.Generator(PCG64(params["simulation_seed"]))
-            self.RNG = np.random.Generator(np.random.MT19937(seed=params["simulation_seed"]))
-        else:
-            self.RNG = None
+        # stochastic simulations
+        self.RNG = np.random.Generator(np.random.MT19937(seed=params["simulation_seed"]))
 
         # Contacts
         self.C = np.array(params['contact_matrix'], dtype=float)
@@ -156,7 +149,7 @@ class MetapopSEIR:
         """
         For a given compartment and a given rate, this calculates the number
         of individuals transitioning out of the compartment.
-        The calculation is either deterministic or stochastic.
+        The calculation is stochastic.
 
         Parameters
         ----------
@@ -175,10 +168,7 @@ class MetapopSEIR:
         total_rate = rate * compartment_count
 
         if total_rate > 0:
-            if self.is_stochastic:
-                delta = self.RNG.poisson(total_rate) 
-            else:
-                delta = total_rate
+            delta = self.RNG.poisson(total_rate) 
             delta = min(delta, compartment_count) # could potentially change to binomial but this protects from over-drawing
         else:
             delta = 0
