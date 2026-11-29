@@ -1,19 +1,20 @@
 # imports 
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
+import matplotlib as plt
 from typing import TypedDict
 
 
-# 1. set parameters (beta, gamma, etc.)
+# 1. set parameters (p, gamma, etc.)
 
 # setting up the types for all our parameters in a dictionary: 
 class MeaslesParameters(TypedDict):
-    R0: float
+    R0: float # target R0, only use if p is None
+    p: float | None
     incubation_period: float
     infectious_period: float
     vaccine_efficacy: float
-    contact_matrix: list[list[float]]   # C[i][j] = daily contacts a person in group i has with group j
+    contact_matrix: list[list[float]] # C[i][j] = daily contacts a person in group i has with group j
     population: list[int]
     I0: list[int]
     vax_prop: list[float]
@@ -21,6 +22,7 @@ class MeaslesParameters(TypedDict):
     time_step_days: float
     is_stochastic: bool
     simulation_seed: int
+    save_all_transitions: bool
 
 
 # setting the actual values for all of our parameters: 
@@ -31,14 +33,15 @@ class MeaslesParameters(TypedDict):
 # Infectious: 4 days before rash (so 10.5 days since t0), 4 days after (18.5 days since t0)
 DEFAULT_MSP_PARAMS: MeaslesParameters = \
     {
-        'R0': 15.0,  # transmission rate
+        'R0': 15.0,  
+        'p': None, # will be set initially with baseline contact matrix and R0
         'incubation_period': 10.5,
         'infectious_period': 5,
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
-        'contact_matrix': [[7.9]], # add contact matrix here 
-        'population': [500], # need to edit with CO data
-        'I0': [1], # start with one initial infection, but in which group??
-        'vax_prop': [0.85],  # need to edit with CO data
+        'contact_matrix': [[7.9]], # contact matrix will be here 
+        'population': [500], # override with CO data
+        'I0': [1], # override depending on where we want infection(s) to start
+        'vax_prop': [0.85],  # override with CO data
         'sim_duration_days': 250,
         'time_step_days': 0.25,
         'is_stochastic': True,  # False for deterministic,
@@ -46,6 +49,16 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         "save_all_transitions": False
     }
 
+
+# helper functions to calibrate an initial p value
+def generation_matrix_per_p(C, N, infectious_period):
+    #K1[i,j] = (N_i / N_j) * c_ij * (1/gamma): the generation matrix with p = 1.
+    return (N[:, None] / N[None, :]) * C * infectious_period
+
+def calibrate_p(C, N, R0, infectious_period):
+    #p such that the largest eigenvalue of K = p * K1 equals R0.
+    K1 = generation_matrix_per_p(C, N, infectious_period)
+    return R0 / np.max(np.abs(np.linalg.eigvals(K1)))
 
 # 2. create the simulator 
 
@@ -68,7 +81,7 @@ class MetapopSEIR:
         self.save_all_transitions = params["save_all_transitions"]
 
         self.n_pop = len(params['population'])  # number of populations
-        self.N = np.array(params['population'])  # population size
+        self.N = np.array(params['population'])  # population sizes 
         self.steps_per_day = int(1.0 / params['time_step_days'])
         self.dt = params['time_step_days']
         self.n_steps = 1 + int(
@@ -82,21 +95,26 @@ class MetapopSEIR:
         else:
             self.RNG = None
 
-        # Contacts 
+        # Contacts
         self.C = np.array(params['contact_matrix'], dtype=float)
 
-        # Next-generation matrix (per unit beta and infectious period), fully susceptible population
-        M = self.C * (self.N[:, None] / self.N[None, :])
-        # largest eigenvalue is avg number of people one infectious person reaches per day in the long run
-        rho = np.max(np.abs(np.linalg.eigvals(M)))
-
         # Disease parameters
-        # solve for beta given R0 
-        beta = params['R0'] / (params["infectious_period"] * rho)
+        self.sigma = 1.0 / params["incubation_period"]
+        self.gamma = 1.0 / params["infectious_period"]
 
-        self.beta = beta  # transmission rate
-        self.sigma = 1.0 / params["incubation_period"]  # rate of progression from E to I
-        self.gamma = 1.0 / params["infectious_period"]  # recovery rate
+        # Generation matrix with p = 1
+        K1 = generation_matrix_per_p(self.C, self.N, params["infectious_period"])
+        rho_K1 = np.max(np.abs(np.linalg.eigvals(K1)))
+
+        # p: use the fixed value if supplied, otherwise calibrate to the target R0
+        if params.get('p') is not None:
+            self.p = params['p']
+        else:
+            self.p = params['R0'] / rho_K1
+        assert 0 < self.p <= 1, f"p = {self.p:.3f} is not a valid probability; check R0 and contact matrix"
+
+        # Realized R0 for this scenario (equals params['R0'] only when p was calibrated on this matrix)
+        self.R0 = self.p * rho_K1
         self.vaccine_efficacy = params['vaccine_efficacy']
 
         # Time array
@@ -130,6 +148,7 @@ class MetapopSEIR:
 
         # Current step tracker
         self.current_step = 0
+
 
     def get_compartment_transition(self,
                                    rate: float,
@@ -187,7 +206,7 @@ class MetapopSEIR:
         dt = self.dt
 
         prevalence = self.I[t] / self.N     # vector: infectious fraction in each group
-        lam = self.beta * (self.C @ prevalence)   # per-day force of infection on each group
+        lam = self.p * (self.C @ prevalence)   # per-day force of infection on each group
         force_of_infection = lam[ix_pop] * dt
 
         dS_out = self.get_compartment_transition(force_of_infection, self.S[t, ix_pop])
@@ -292,7 +311,7 @@ class MetapopSEIR:
         plt.show()
 
 
-# 3. run the simulator 
+# 3. run the simulator many times 
 
 def run_scenario(params, n_reps=300):
     """Run n_reps stochastic replicates; return total infections per replicate and the simulator."""

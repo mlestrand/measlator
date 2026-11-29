@@ -1,24 +1,37 @@
-from simulator import DEFAULT_MSP_PARAMS, MetapopSEIR
+from simulator import DEFAULT_MSP_PARAMS, MetapopSEIR, calibrate_p, run_scenario
 from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
 
-# create params 
+# the following setup can be adapted into a loop or function to run for multiple scenarios
+# or we can incorporate the sliders here but this is the general framework for running things
+
+# create base params 
 params = deepcopy(DEFAULT_MSP_PARAMS)
 
 # override params with our values 
-# list with values for each group [K-1,K-2,K-3,1-1,1-2,1-3,...8-1,8-2,8-3]
-params['population'] = [100, 100,...]
-params['I0'] = [1, 0,...]
-params['vax_prop'] = [0.85,0.85,...]
-params['contact_matrix'] = [[]] 
 
-# run simulations 
+# the following are lists with values for each group e.g. [K-1,K-2,K-3,1-1,1-2,1-3,...8-1,8-2,8-3]
+# length of each list should be n where n is the number of groups 
+params['population'] = [100, 100,...] # pop size for each group/class
+params['I0'] = [1, 0,...] # number of initial infections per group
+params['vax_prop'] = [0.85,0.85,...] # vaccine rates per group 
+
+C_base = [[]] # baseline contact matrix 
+params['contact_matrix'] = C_base # can change depending on the scenario
+# calculate initial p with a baseline contact matrix and known R0: 
+params['p'] = calibrate_p(C_base, np.array(params['population']),params['R0'], params['infectious_period'])
+
+# run single simulation 
 sim = MetapopSEIR(params)
 sim.simulate()
 sim.plot_results() # may need to edit this function according to what we're doing
 
-# will probably need to repeat the above code for each of our 3 scenarios!
+# run many simulations and track infections
+infections, sim = run_scenario(params, n_reps=300)
+
+# we'll need to repeat the above code for each of our 3 scenarios or for the sliders 
 # scenario 1: normal mixing
 # scenario 2: only mixing among grade levels
 # scenario 3: only mixing among classes (should be diagonal matrix)
+
