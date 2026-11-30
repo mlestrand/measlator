@@ -16,6 +16,9 @@ class MeaslesParameters(TypedDict):
     vaccine_efficacy: float
     contact_matrix: list[list[float]] # C[i][j] = daily contacts a person in group i has with group j
     population: list[int]
+    contacts_per_day: float
+    same_grade_share: float
+    grade_contact_falloff: float
     I0: list[int]
     vax_prop: list[float]
     sim_duration_days: int
@@ -39,6 +42,9 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
         'contact_matrix': [[7.9]], # override in run_simulator  
         'population': [500], # override with CO data
+        'contacts_per_day': 15, # Sparks et al. 2021
+        'same_grade_share': 0.87, # Stehle et al. 2011
+        'grade_contact_falloff': 0.21, # Grantz et al. 2021
         'I0': [1], # override depending on where we want infection(s) to start
         'vax_prop': [0.85],  # override with CO data
         'sim_duration_days': 250,
@@ -57,6 +63,50 @@ def calibrate_p(C, N, R0, infectious_period):
     # p such that the largest eigenvalue of G = p * G_per_p equals R0
     G_per_p = generation_matrix_per_p(C, N, infectious_period)
     return R0 / np.max(np.abs(np.linalg.eigvals(G_per_p)))
+
+def contact_matrix(grade_sizes, k, r, c, s, rho):
+    """Build the contact matrix for a school.
+
+    Parameters
+    ----------
+    grade_sizes : list of students in each grade
+    k : groups per grade
+    r : restriction on contact between groups, 0 to 1
+    c : contacts per student per day
+    s : same-grade share
+    rho : grade contact falloff
+
+    Returns
+    -------
+    The group contact matrix and the group sizes.
+    """
+    if r < 0 or r > 1:
+        raise ValueError("restriction must be between 0 and 1")
+    grade_sizes = np.array(grade_sizes, dtype=float)
+    if np.any(grade_sizes % k != 0):
+        raise ValueError(f"groups_per_grade = {k} does not split every grade into whole groups")
+    n_grades = len(grade_sizes)
+
+    grade_C = np.zeros((n_grades, n_grades))
+    for i in range(n_grades):
+        other_grade_weights = np.zeros(n_grades)
+        for j in range(n_grades):
+            if abs(i - j) == 1:
+                other_grade_weights[j] = grade_sizes[j]
+            elif abs(i - j) >= 2:
+                other_grade_weights[j] = rho * grade_sizes[j]
+        grade_C[i] = c * (1 - s) * other_grade_weights / other_grade_weights.sum()
+        grade_C[i, i] = c * s
+
+    total_contacts = grade_sizes[:, None] * grade_C
+    mutual_grade_C = (total_contacts + total_contacts.T) / 2 / grade_sizes[:, None]
+
+    group_sizes = np.repeat(grade_sizes / k, k)
+    C = np.kron(mutual_grade_C, np.ones((k, k))) / k
+
+    between_groups = ~np.eye(len(group_sizes), dtype=bool)
+    C[between_groups] = C[between_groups] * (1 - r)
+    return C, group_sizes
 
 # 2. create the simulator 
 
