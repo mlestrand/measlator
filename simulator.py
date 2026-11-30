@@ -1,7 +1,6 @@
 # imports 
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
 from typing import TypedDict
 
 
@@ -338,40 +337,20 @@ class GroupedSEIR:
 
         self.current_step = 0
 
-    def plot_results(self):
-        """Plot the results for all populations"""
-        fig, axes = plt.subplots(self.n_pop, 1, figsize=(10, 3 * self.n_pop))
-        if self.n_pop == 1:
-            axes = [axes]
-
-        for pop in range(self.n_pop):
-            ax = axes[pop]
-            ax.plot(self.t, self.S[:, pop], label='Susceptible', color='blue')
-            ax.plot(self.t, self.E[:, pop], label='Exposed', color='orange')
-            ax.plot(self.t, self.I[:, pop], label='Infectious', color='red')
-            ax.plot(self.t, self.R[:, pop], label='Recovered', color='green')
-            ax.plot(self.t, self.V[:, pop], label='Vaccinated (protected)', color='purple', linestyle='dashed')
-            ax.set_xlabel('Time (days)')
-            ax.set_ylabel('Number of individuals')
-            ax.set_title(f'Group {pop + 1} SEIR Dynamics')
-            ax.legend()
-            ax.grid(True)
-
-        plt.tight_layout()
-        plt.show()
-
 
 # 3. run the simulator many times 
 
 def run_scenario(params, n_reps=300):
-    """Run n_reps stochastic replicates; return total infections per replicate and the simulator."""
+    """Run n_reps stochastic replicates; return total infections per replicate, school-wide infectious curves, and the simulator."""
     sim = GroupedSEIR(params)
     infections = np.zeros(n_reps)
+    curves = np.zeros((n_reps, sim.n_steps))
     for r in range(n_reps):
         sim.clear()
         sim.simulate()
         infections[r] = sim.S_to_E.sum()
-    return infections, sim
+        curves[r] = sim.I.sum(axis=1)
+    return infections, curves, sim
 
 def effective_R(sim):
     """Reproduction number at t=0 given vaccination (uses initial susceptibles)."""

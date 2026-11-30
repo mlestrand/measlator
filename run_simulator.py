@@ -29,12 +29,18 @@ params['p'] = calibrate_p(C_base, np.array(params['population']),params['R0'], p
 # run single simulation 
 sim = GroupedSEIR(params)
 sim.simulate()
-sim.plot_results() # may need to edit this function according to what we're doing
+plt.plot(sim.t, sim.I.sum(axis=1), label='single run')
 
 # run many simulations and track infections
-infections, sim = run_scenario(params, n_reps=300)
+infections, curves, sim = run_scenario(params, n_reps=300)
 # track effective R along simulations
 effective_R = effective_R(sim)
+
+plt.plot(sim.t, curves.mean(axis=0), label='mean of 300 runs')
+plt.xlabel('Time (days)')
+plt.ylabel('Infectious students in the school')
+plt.legend()
+plt.show()
 
 # we'll need to repeat the above code for each of our 3 scenarios or for the sliders 
 # scenario 1: normal mixing
