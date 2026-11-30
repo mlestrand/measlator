@@ -43,7 +43,7 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         'grade_sizes': [68] * 9,
         'classes_per_grade': 4,
         'restrict_by': 'none',
-        'restriction': 0.0,
+        'restriction': 0.8,
         'contacts_per_day': 15, # Sparks et al. 2021
         'same_grade_share': 0.87, # Stehle et al. 2011
         'same_class_share': 0.76, # Stehle et al. 2011
