@@ -18,3 +18,12 @@ source .venv/bin/activate
 pip install matplotlib numpy pandas
 python run_simulator.py
 ```
+
+For windows without uv: 
+
+```bash
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install matplotlib numpy pandas
+python run_simulator.py
+```
