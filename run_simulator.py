@@ -1,17 +1,8 @@
 from simulator import DEFAULT_MSP_PARAMS, GroupedSEIR, run_scenario, effective_R
+from plots import plot_infectious
 from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
-
-def plot_infectious(t, lines, title):
-    """Plot infectious students over time, one line per (label, values) pair in lines."""
-    plt.figure()
-    for label, infectious in lines:
-        plt.plot(t, infectious, label=label)
-    plt.title(title)
-    plt.xlabel('Time (days)')
-    plt.ylabel('Infectious students in the school')
-    plt.legend()
 
 # the following setup can be adapted into a loop or function to run for multiple scenarios
 # or we can incorporate the sliders here but this is the general framework for running things
