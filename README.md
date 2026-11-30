@@ -2,3 +2,19 @@
 
 The Measlator is a simulator for the spread of measles within schools given various isolation techniques.
 
+## Run
+
+With uv:
+
+```bash
+uv run python run_simulator.py
+```
+
+Without uv:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install matplotlib numpy pandas
+python run_simulator.py
+```
