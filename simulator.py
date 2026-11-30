@@ -50,23 +50,23 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
 
 # helper functions to calibrate an initial p value
 def generation_matrix_per_p(C, N, infectious_period):
-    #K1[i,j] = (N_i / N_j) * c_ij * (1/gamma): the generation matrix with p = 1.
+    # G_per_p[m,n] = (N_m / N_n) * C_mn * (1/gamma): the generation matrix with p = 1
     return (N[:, None] / N[None, :]) * C * infectious_period
 
 def calibrate_p(C, N, R0, infectious_period):
-    #p such that the largest eigenvalue of K = p * K1 equals R0.
-    K1 = generation_matrix_per_p(C, N, infectious_period)
-    return R0 / np.max(np.abs(np.linalg.eigvals(K1)))
+    # p such that the largest eigenvalue of G = p * G_per_p equals R0
+    G_per_p = generation_matrix_per_p(C, N, infectious_period)
+    return R0 / np.max(np.abs(np.linalg.eigvals(G_per_p)))
 
 # 2. create the simulator 
 
 # epiEngage code/framework:
-class MetapopSEIR:
+class GroupedSEIR:
 
     def __init__(self,
                  params: MeaslesParameters):
         """
-        Initialize metapopulation SEIR model
+        Initialize grouped SEIR model
 
         Parameters:
         params: MeaslesParameters instance with disease parameters and movement rates
@@ -74,48 +74,59 @@ class MetapopSEIR:
         I0: array of initial infectious cases
         T: total simulation time
         dt: time step size
+        C: contact matrix 
         """
+
+        # define all variables:
 
         self.save_all_transitions = params["save_all_transitions"]
 
-        self.n_pop = len(params['population'])  # number of populations
-        self.N = np.array(params['population'])  # population sizes 
-        self.steps_per_day = int(1.0 / params['time_step_days'])
-        self.dt = params['time_step_days']
+        self.n_pop = len(params['population'])  # number of groups 
+        self.N = np.array(params['population'])  # population sizes per group 
+        self.steps_per_day = int(1.0 / params['time_step_days']) # steps per day
+        self.dt = params['time_step_days'] # dt
         self.n_steps = 1 + int(
             params['sim_duration_days'] / self.dt)  # number of time steps
+        self.vaccine_efficacy = params['vaccine_efficacy']
 
-        # stochastic simulations
+
+        # set seed for stochasticity
         self.RNG = np.random.Generator(np.random.MT19937(seed=params["simulation_seed"]))
 
-        # Contacts
+        # contact matrix 
         self.C = np.array(params['contact_matrix'], dtype=float)
 
-        # Disease parameters
+        # make sure there's one entry per group
+        assert len(params['I0']) == self.n_pop
+        assert len(params['vax_prop']) == self.n_pop
+        assert self.C.shape == (self.n_pop,self.n_pop)
+
+        # disease parameters
         self.sigma = 1.0 / params["incubation_period"]
         self.gamma = 1.0 / params["infectious_period"]
 
-        # Generation matrix with p = 1
-        K1 = generation_matrix_per_p(self.C, self.N, params["infectious_period"])
-        rho_K1 = np.max(np.abs(np.linalg.eigvals(K1)))
+        # calculate p: 
+        # generation matrix with p = 1
+        G_per_p = generation_matrix_per_p(self.C, self.N, params["infectious_period"])
+        ro_G_per_p = np.max(np.abs(np.linalg.eigvals(G_per_p))) # take max eigenvalue
 
-        # p: use the fixed value if supplied, otherwise calibrate to the target R0
+        # use the fixed p if supplied, otherwise calibrate to the target R0
         if params.get('p') is not None:
             self.p = params['p']
         else:
-            self.p = params['R0'] / rho_K1
+            self.p = params['R0'] / ro_G_per_p
         assert 0 < self.p <= 1, f"p = {self.p:.3f} is not a valid probability; check R0 and contact matrix"
 
-        # Realized R0 for this scenario (equals params['R0'] only when p was calibrated on this matrix)
-        self.R0 = self.p * rho_K1
-        self.vaccine_efficacy = params['vaccine_efficacy']
+        # realized R0 for this scenario (equals params['R0'] only when p was calibrated on this matrix)
+        self.R0 = self.p * ro_G_per_p
 
-        # Time array
+        # time array
         self.t = np.linspace(0, params['sim_duration_days'], self.n_steps)
 
+        # save a reference to the params dictionary to the simulator object
         self.params = params
 
-        # Initialize compartments as 2D arrays [time_step, population]
+        # initialize compartments as 2D arrays [time_step, groups]
         self.S = np.zeros((self.n_steps, self.n_pop))
         self.E = np.zeros((self.n_steps, self.n_pop))
         self.I = np.zeros((self.n_steps, self.n_pop))
@@ -124,9 +135,8 @@ class MetapopSEIR:
 
         self.S_to_E = np.zeros((self.n_steps, self.n_pop))
 
-        # Add storage of transition variables
+        # extra storage of transition variables
         if self.save_all_transitions:
-
             self.E_to_I = np.zeros((self.n_steps, self.n_pop))
             self.I_to_R = np.zeros((self.n_steps, self.n_pop))
 
@@ -134,12 +144,12 @@ class MetapopSEIR:
         N = self.N
 
         # initialize compartments 
-        self.I[0] = np.array(params['I0']) # infected 
+        self.I[0] = np.array(params['I0']) # initial infected 
         self.V[0] = (self.vaccine_efficacy)*(N*params['vax_prop']) # fully protected 
         # initially susceptible are total pop - infected - fully protected via vaccination
         self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
 
-        # Current step tracker
+        # current step tracker
         self.current_step = 0
 
 
@@ -176,14 +186,14 @@ class MetapopSEIR:
         return delta
 
     def calculate_compartment_updates(self,
-                                      ix_pop: int) -> dict:
+                                      ix_group: int) -> dict:
         """
-        Calculates changes in compartments for population ix_pop.
+        Calculates changes in compartments for population ix_group.
 
         Parameters
         ----------
-        ix_pop : int
-            Index of population.
+        ix_group : int
+            Index of group.
 
         Returns
         -------
@@ -197,11 +207,11 @@ class MetapopSEIR:
 
         prevalence = self.I[t] / self.N     # vector: infectious fraction in each group
         lam = self.p * (self.C @ prevalence)   # per-day force of infection on each group
-        force_of_infection = lam[ix_pop] * dt
+        force_of_infection = lam[ix_group] * dt
 
-        dS_out = self.get_compartment_transition(force_of_infection, self.S[t, ix_pop])
-        dE_out = self.get_compartment_transition(self.sigma * dt, self.E[t, ix_pop])
-        dI_out = self.get_compartment_transition(self.gamma * dt, self.I[t, ix_pop])
+        dS_out = self.get_compartment_transition(force_of_infection, self.S[t, ix_group])
+        dE_out = self.get_compartment_transition(self.sigma * dt, self.E[t, ix_group])
+        dI_out = self.get_compartment_transition(self.gamma * dt, self.I[t, ix_group])
         
 
         dS = -dS_out
@@ -223,8 +233,8 @@ class MetapopSEIR:
             return False
 
         # Loop through populations
-        for ix_pop in range(self.n_pop):
-            updates = self.calculate_compartment_updates(ix_pop)
+        for ix_group in range(self.n_pop):
+            updates = self.calculate_compartment_updates(ix_group)
             current_step = self.current_step
 
             # Creates view of same array in memory, NOT a copy
@@ -233,19 +243,19 @@ class MetapopSEIR:
             if self.save_all_transitions:
                 E_to_I, I_to_R,  = self.E_to_I, self.I_to_R
 
-            # Update compartments using Euler's method
-            S[current_step + 1, ix_pop] = S[current_step, ix_pop] + updates["dS"]
-            E[current_step + 1, ix_pop] = E[current_step, ix_pop] + updates["dE"]
-            I[current_step + 1, ix_pop] = I[current_step, ix_pop] + updates["dI"]
-            R[current_step + 1, ix_pop] = R[current_step, ix_pop] + updates["dR"]
-            V[current_step + 1, ix_pop] = V[current_step, ix_pop]
+            # update compartments using Euler's method
+            S[current_step + 1, ix_group] = S[current_step, ix_group] + updates["dS"]
+            E[current_step + 1, ix_group] = E[current_step, ix_group] + updates["dE"]
+            I[current_step + 1, ix_group] = I[current_step, ix_group] + updates["dI"]
+            R[current_step + 1, ix_group] = R[current_step, ix_group] + updates["dR"]
+            V[current_step + 1, ix_group] = V[current_step, ix_group]
             
-            S_to_E[current_step + 1, ix_pop] = updates["dS_out"]
+            S_to_E[current_step + 1, ix_group] = updates["dS_out"]
 
             # Also update transition variables history
             if self.save_all_transitions:
-                E_to_I[current_step + 1, ix_pop] = updates["dE_out"]
-                I_to_R[current_step + 1, ix_pop] = updates["dI_out"]
+                E_to_I[current_step + 1, ix_group] = updates["dE_out"]
+                I_to_R[current_step + 1, ix_group] = updates["dI_out"]
                 
         self.current_step += 1
         return True
@@ -280,7 +290,7 @@ class MetapopSEIR:
 
     def plot_results(self):
         """Plot the results for all populations"""
-        fig, axes = plt.subplots(self.n_pop, 1, figsize=(10, 6 * self.n_pop))
+        fig, axes = plt.subplots(self.n_pop, 1, figsize=(10, 3 * self.n_pop))
         if self.n_pop == 1:
             axes = [axes]
 
@@ -293,7 +303,7 @@ class MetapopSEIR:
             ax.plot(self.t, self.V[:, pop], label='Vaccinated (protected)', color='purple', linestyle='dashed')
             ax.set_xlabel('Time (days)')
             ax.set_ylabel('Number of individuals')
-            ax.set_title(f'Population {pop + 1} SEIR Dynamics')
+            ax.set_title(f'Group {pop + 1} SEIR Dynamics')
             ax.legend()
             ax.grid(True)
 
@@ -305,15 +315,15 @@ class MetapopSEIR:
 
 def run_scenario(params, n_reps=300):
     """Run n_reps stochastic replicates; return total infections per replicate and the simulator."""
-    sim = MetapopSEIR(params)
-    sizes = np.zeros(n_reps)
+    sim = GroupedSEIR(params)
+    infections = np.zeros(n_reps)
     for r in range(n_reps):
         sim.clear()
         sim.simulate()
-        sizes[r] = sim.S_to_E.sum()
-    return sizes, sim
+        infections[r] = sim.S_to_E.sum()
+    return infections, sim
 
 def effective_R(sim):
     """Reproduction number at t=0 given vaccination (uses initial susceptibles)."""
-    M = sim.C * (sim.S[0][:, None] / sim.N[None, :])
-    return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(M)))
+    G_per_p_per_gamma = sim.C * (sim.S[0][:, None] / sim.N[None, :])
+    return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(G_per_p_per_gamma)))
