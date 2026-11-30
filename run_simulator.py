@@ -28,7 +28,7 @@ classes_per_grade = 3
 # the following are lists with values for each grade [K,1,2,...,8]
 # length of each list should be n_grades
 params['grade_sizes'] = [grade_size] * n_grades # pop size for each grade
-params['groups_per_grade'] = classes_per_grade
+params['classes_per_grade'] = classes_per_grade
 params['I0'] = [1] + [0] * (n_grades - 1) # number of initial infections per grade
 params['vax_prop'] = [0.85] * n_grades # vaccine rates per grade 
 
@@ -49,14 +49,14 @@ plot_infectious(sim.t, [('single run', single_run), ('mean of 300 runs', curves.
 # scenario 2: only mixing among grade levels
 # scenario 3: only mixing among classes (should be diagonal matrix)
 scenarios = [
-    ("normal mixing", classes_per_grade, 0.0),
-    ("only mixing among grade levels", 1, 1.0),
-    ("only mixing among classes", classes_per_grade, 1.0),
+    ("normal mixing", "none", 0.0),
+    ("only mixing among grade levels", "grade", 1.0),
+    ("only mixing among classes", "class", 1.0),
 ]
 
 scenario_means = []
-for name, groups_per_grade, restriction in scenarios:
-    params['groups_per_grade'] = groups_per_grade
+for name, restrict_by, restriction in scenarios:
+    params['restrict_by'] = restrict_by
     params['restriction'] = restriction
     infections, curves, sim = run_scenario(params, n_reps=300)
     print(f"{name}: reproduction number {sim.R0:.2f}, effective R at start {effective_R(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}")

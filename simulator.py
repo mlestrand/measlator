@@ -13,10 +13,12 @@ class MeaslesParameters(TypedDict):
     infectious_period: float
     vaccine_efficacy: float
     grade_sizes: list[int]
-    groups_per_grade: int
+    classes_per_grade: int
+    restrict_by: str
     restriction: float
     contacts_per_day: float
     same_grade_share: float
+    same_class_share: float
     grade_contact_falloff: float
     I0: list[int]
     vax_prop: list[float]
@@ -39,10 +41,12 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         'infectious_period': 8, # 1/gamma 
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
         'grade_sizes': [68] * 9,
-        'groups_per_grade': 4,
+        'classes_per_grade': 4,
+        'restrict_by': 'none',
         'restriction': 0.0,
         'contacts_per_day': 15, # Sparks et al. 2021
         'same_grade_share': 0.87, # Stehle et al. 2011
+        'same_class_share': 0.76, # Stehle et al. 2011
         'grade_contact_falloff': 0.21, # Grantz et al. 2021
         'I0': [1, 0, 0, 0, 0, 0, 0, 0, 0], # override depending on where we want infection(s) to start
         'vax_prop': [0.85] * 9,  # override with CO data
@@ -63,49 +67,53 @@ def calibrate_p(C, N, R0, infectious_period):
     G_per_p = generation_matrix_per_p(C, N, infectious_period)
     return R0 / np.max(np.abs(np.linalg.eigvals(G_per_p)))
 
-def contact_matrix(grade_sizes, k, r, c, s, rho):
-    """Build the contact matrix for a school.
+def contact_matrix(grade_sizes, classes_per_grade, restrict_by, r, c, s, s_class, rho):
+    """Build the contact matrix for a school, one row and column per class.
 
     Parameters
     ----------
     grade_sizes : list of students in each grade
-    k : groups per grade
-    r : restriction on contact between groups, 0 to 1
-    c : contacts per student per day
-    s : same-grade share
+    classes_per_grade : classes in each grade
+    restrict_by : 'none', 'grade', or 'class'
+    r : restriction strength, 0 to 1
+    c : average contacts per student per day
+    s : average same-grade share
+    s_class : same-class share
     rho : grade contact falloff
 
     Returns
     -------
-    The group contact matrix and the group sizes.
+    The class contact matrix and the class sizes.
     """
     if r < 0 or r > 1:
         raise ValueError("restriction must be between 0 and 1")
+    if restrict_by not in ("none", "grade", "class"):
+        raise ValueError("restrict_by must be 'none', 'grade', or 'class'")
     grade_sizes = np.array(grade_sizes, dtype=float)
-    if np.any(grade_sizes % k != 0):
-        raise ValueError(f"groups_per_grade = {k} does not split every grade into whole groups")
-    n_grades = len(grade_sizes)
+    grade = np.repeat(np.arange(len(grade_sizes)), classes_per_grade)
+    class_sizes = grade_sizes[grade] / classes_per_grade
+    grade_gap = np.abs(grade[:, None] - grade[None, :])
+    same_grade = grade_gap == 0
+    own_class = np.eye(len(class_sizes), dtype=bool)
 
-    grade_C = np.zeros((n_grades, n_grades))
-    for i in range(n_grades):
-        other_grade_weights = np.zeros(n_grades)
-        for j in range(n_grades):
-            if abs(i - j) == 1:
-                other_grade_weights[j] = grade_sizes[j]
-            elif abs(i - j) >= 2:
-                other_grade_weights[j] = rho * grade_sizes[j]
-        grade_C[i] = c * (1 - s) * other_grade_weights / other_grade_weights.sum()
-        grade_C[i, i] = c * s
+    gap_weight = np.where(grade_gap == 1, 1.0, rho)
+    gap_weight[same_grade] = 0
+    cross_grade = gap_weight * class_sizes[None, :]
+    rate = c * (1 - s) * class_sizes.sum() / (class_sizes @ cross_grade.sum(axis=1))
+    C = rate * cross_grade
 
-    total_contacts = grade_sizes[:, None] * grade_C
-    mutual_grade_C = (total_contacts + total_contacts.T) / 2 / grade_sizes[:, None]
+    if classes_per_grade == 1:
+        C[own_class] = c * s
+    else:
+        C[same_grade] = c * (s - s_class) / (classes_per_grade - 1)
+        C[own_class] = c * s_class
 
-    group_sizes = np.repeat(grade_sizes / k, k)
-    C = np.kron(mutual_grade_C, np.ones((k, k))) / k
-
-    between_groups = ~np.eye(len(group_sizes), dtype=bool)
-    C[between_groups] = C[between_groups] * (1 - r)
-    return C, group_sizes
+    if restrict_by in ("grade", "class"):
+        C[~same_grade] = C[~same_grade] * (1 - r)
+    if restrict_by == "class":
+        other_class_same_grade = same_grade & ~own_class
+        C[other_class_same_grade] = C[other_class_same_grade] * (1 - r)
+    return C, class_sizes
 
 # 2. create the simulator 
 
@@ -141,10 +149,10 @@ class GroupedSEIR:
         self.RNG = np.random.Generator(np.random.MT19937(seed=params["simulation_seed"]))
 
         # contact matrix 
-        k = params['groups_per_grade']
-        school = (params['contacts_per_day'], params['same_grade_share'], params['grade_contact_falloff'])
-        C_base, self.N = contact_matrix(params['grade_sizes'], k, 0.0, *school)
-        self.C, _ = contact_matrix(params['grade_sizes'], k, params['restriction'], *school)
+        classes = params['classes_per_grade']
+        school = (params['contacts_per_day'], params['same_grade_share'], params['same_class_share'], params['grade_contact_falloff'])
+        C_base, self.N = contact_matrix(params['grade_sizes'], classes, 'none', 0.0, *school)
+        self.C, _ = contact_matrix(params['grade_sizes'], classes, params['restrict_by'], params['restriction'], *school)
         self.n_pop = len(self.N)
 
         # make sure there's one entry per grade
@@ -166,9 +174,9 @@ class GroupedSEIR:
 
         # realized R0 for this scenario (equals params['R0'] only when p was calibrated on this matrix)
         self.R0 = self.p * ro_G_per_p
-        self.vax_prop = np.repeat(params['vax_prop'], k)
+        self.vax_prop = np.repeat(params['vax_prop'], classes)
         self.I0 = np.zeros(self.n_pop)
-        self.I0[::k] = params['I0']
+        self.I0[::classes] = params['I0']
 
         # time array
         self.t = np.linspace(0, params['sim_duration_days'], self.n_steps)
