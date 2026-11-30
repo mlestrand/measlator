@@ -8,13 +8,13 @@ from typing import TypedDict
 
 # setting up the types for all our parameters in a dictionary: 
 class MeaslesParameters(TypedDict):
-    R0: float # target R0, only use if p is None
-    p: float | None
+    R0: float
     incubation_period: float
     infectious_period: float
     vaccine_efficacy: float
-    contact_matrix: list[list[float]] # C[i][j] = daily contacts a person in group i has with group j
-    population: list[int]
+    grade_sizes: list[int]
+    groups_per_grade: int
+    restriction: float
     contacts_per_day: float
     same_grade_share: float
     grade_contact_falloff: float
@@ -35,17 +35,17 @@ class MeaslesParameters(TypedDict):
 DEFAULT_MSP_PARAMS: MeaslesParameters = \
     {
         'R0': 15.0,  
-        'p': None, # will be set initially with baseline contact matrix and R0
         'incubation_period': 10.5, # 1/sigma
         'infectious_period': 8, # 1/gamma 
         'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
-        'contact_matrix': [[7.9]], # override in run_simulator  
-        'population': [500], # override with CO data
+        'grade_sizes': [68] * 9,
+        'groups_per_grade': 4,
+        'restriction': 0.0,
         'contacts_per_day': 15, # Sparks et al. 2021
         'same_grade_share': 0.87, # Stehle et al. 2011
         'grade_contact_falloff': 0.21, # Grantz et al. 2021
-        'I0': [1], # override depending on where we want infection(s) to start
-        'vax_prop': [0.85],  # override with CO data
+        'I0': [1, 0, 0, 0, 0, 0, 0, 0, 0], # override depending on where we want infection(s) to start
+        'vax_prop': [0.85] * 9,  # override with CO data
         'sim_duration_days': 250,
         'time_step_days': 0.25,
         "simulation_seed": 147125098488,
@@ -130,8 +130,6 @@ class GroupedSEIR:
 
         self.save_all_transitions = params["save_all_transitions"]
 
-        self.n_pop = len(params['population'])  # number of groups 
-        self.N = np.array(params['population'])  # population sizes per group 
         self.steps_per_day = int(1.0 / params['time_step_days']) # steps per day
         self.dt = params['time_step_days'] # dt
         self.n_steps = 1 + int(
@@ -143,11 +141,15 @@ class GroupedSEIR:
         self.RNG = np.random.Generator(np.random.MT19937(seed=params["simulation_seed"]))
 
         # contact matrix 
-        self.C = np.array(params['contact_matrix'], dtype=float)
+        k = params['groups_per_grade']
+        school = (params['contacts_per_day'], params['same_grade_share'], params['grade_contact_falloff'])
+        C_base, self.N = contact_matrix(params['grade_sizes'], k, 0.0, *school)
+        self.C, _ = contact_matrix(params['grade_sizes'], k, params['restriction'], *school)
+        self.n_pop = len(self.N)
 
-        # make sure there's one entry per group
-        assert len(params['I0']) == self.n_pop
-        assert len(params['vax_prop']) == self.n_pop
+        # make sure there's one entry per grade
+        assert len(params['I0']) == len(params['grade_sizes'])
+        assert len(params['vax_prop']) == len(params['grade_sizes'])
         assert self.C.shape == (self.n_pop,self.n_pop)
 
         # disease parameters
@@ -159,15 +161,14 @@ class GroupedSEIR:
         G_per_p = generation_matrix_per_p(self.C, self.N, params["infectious_period"])
         ro_G_per_p = np.max(np.abs(np.linalg.eigvals(G_per_p))) # take max eigenvalue
 
-        # use the fixed p if supplied, otherwise calibrate to the target R0
-        if params.get('p') is not None:
-            self.p = params['p']
-        else:
-            self.p = params['R0'] / ro_G_per_p
+        self.p = calibrate_p(C_base, self.N, params['R0'], params["infectious_period"])
         assert 0 < self.p <= 1, f"p = {self.p:.3f} is not a valid probability; check R0 and contact matrix"
 
         # realized R0 for this scenario (equals params['R0'] only when p was calibrated on this matrix)
         self.R0 = self.p * ro_G_per_p
+        self.vax_prop = np.repeat(params['vax_prop'], k)
+        self.I0 = np.zeros(self.n_pop)
+        self.I0[::k] = params['I0']
 
         # time array
         self.t = np.linspace(0, params['sim_duration_days'], self.n_steps)
@@ -193,8 +194,8 @@ class GroupedSEIR:
         N = self.N
 
         # initialize compartments 
-        self.I[0] = np.array(params['I0']) # initial infected 
-        self.V[0] = (self.vaccine_efficacy)*(N*params['vax_prop']) # fully protected 
+        self.I[0] = self.I0 # initial infected 
+        self.V[0] = (self.vaccine_efficacy)*(N*self.vax_prop) # fully protected 
         # initially susceptible are total pop - infected - fully protected via vaccination
         self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
 
@@ -331,8 +332,8 @@ class GroupedSEIR:
         params = self.params
         N = self.N
 
-        self.I[0] = np.array(params['I0'])
-        self.V[0] = (self.vaccine_efficacy)*(N*params['vax_prop'])
+        self.I[0] = self.I0
+        self.V[0] = (self.vaccine_efficacy)*(N*self.vax_prop)
         self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
 
         self.current_step = 0

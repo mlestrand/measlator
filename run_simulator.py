@@ -1,4 +1,4 @@
-from simulator import DEFAULT_MSP_PARAMS, GroupedSEIR, calibrate_p, run_scenario, effective_R, contact_matrix
+from simulator import DEFAULT_MSP_PARAMS, GroupedSEIR, run_scenario, effective_R
 from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
@@ -14,17 +14,13 @@ params = deepcopy(DEFAULT_MSP_PARAMS)
 n_grades = 9 # grades K to 8
 grade_size = 300
 classes_per_grade = 3
-C_base, pop = contact_matrix([grade_size] * n_grades, classes_per_grade, 0.0, params['contacts_per_day'], params['same_grade_share'], params['grade_contact_falloff']) # baseline contact matrix 
 
-# the following are lists with values for each group e.g. [K-1,K-2,K-3,1-1,1-2,1-3,...8-1,8-2,8-3]
-# length of each list should be n where n is the number of groups 
-params['population'] = pop # pop size for each group/class
-params['I0'] = [1] + [0] * (len(pop) - 1) # number of initial infections per group
-params['vax_prop'] = [0.85] * len(pop) # vaccine rates per group 
-
-params['contact_matrix'] = C_base # can change depending on the scenario
-# calculate initial p with a baseline contact matrix and known R0: 
-params['p'] = calibrate_p(C_base, np.array(params['population']),params['R0'], params['infectious_period'])
+# the following are lists with values for each grade [K,1,2,...,8]
+# length of each list should be n_grades
+params['grade_sizes'] = [grade_size] * n_grades # pop size for each grade
+params['groups_per_grade'] = classes_per_grade
+params['I0'] = [1] + [0] * (n_grades - 1) # number of initial infections per grade
+params['vax_prop'] = [0.85] * n_grades # vaccine rates per grade 
 
 # run single simulation 
 sim = GroupedSEIR(params)
