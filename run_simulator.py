@@ -3,6 +3,16 @@ from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
 
+def plot_infectious(t, lines, title):
+    """Plot infectious students over time, one line per (label, values) pair in lines."""
+    plt.figure()
+    for label, infectious in lines:
+        plt.plot(t, infectious, label=label)
+    plt.title(title)
+    plt.xlabel('Time (days)')
+    plt.ylabel('Infectious students in the school')
+    plt.legend()
+
 # the following setup can be adapted into a loop or function to run for multiple scenarios
 # or we can incorporate the sliders here but this is the general framework for running things
 
@@ -25,21 +35,33 @@ params['vax_prop'] = [0.85] * n_grades # vaccine rates per grade
 # run single simulation 
 sim = GroupedSEIR(params)
 sim.simulate()
-plt.plot(sim.t, sim.I.sum(axis=1), label='single run')
+single_run = sim.I.sum(axis=1)
 
 # run many simulations and track infections
 infections, curves, sim = run_scenario(params, n_reps=300)
 # track effective R along simulations
-effective_R = effective_R(sim)
+R_eff = effective_R(sim)
 
-plt.plot(sim.t, curves.mean(axis=0), label='mean of 300 runs')
-plt.xlabel('Time (days)')
-plt.ylabel('Infectious students in the school')
-plt.legend()
-plt.show()
+plot_infectious(sim.t, [('single run', single_run), ('mean of 300 runs', curves.mean(axis=0))], 'Normal mixing: one run and the mean of 300 runs')
 
 # we'll need to repeat the above code for each of our 3 scenarios or for the sliders 
 # scenario 1: normal mixing
 # scenario 2: only mixing among grade levels
 # scenario 3: only mixing among classes (should be diagonal matrix)
+scenarios = [
+    ("normal mixing", classes_per_grade, 0.0),
+    ("only mixing among grade levels", 1, 1.0),
+    ("only mixing among classes", classes_per_grade, 1.0),
+]
+
+scenario_means = []
+for name, groups_per_grade, restriction in scenarios:
+    params['groups_per_grade'] = groups_per_grade
+    params['restriction'] = restriction
+    infections, curves, sim = run_scenario(params, n_reps=300)
+    print(f"{name}: reproduction number {sim.R0:.2f}, effective R at start {effective_R(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}")
+    scenario_means.append((name, curves.mean(axis=0)))
+
+plot_infectious(sim.t, scenario_means, 'Mean of 300 runs per scenario')
+plt.show()
 
