@@ -49,7 +49,7 @@ DEFAULT_MSP_PARAMS: MeaslesParameters = \
         'same_class_share': 0.76, # Stehle et al. 2011
         'grade_contact_falloff': 0.21, # Grantz et al. 2021
         'I0': [1, 0, 0, 0, 0, 0, 0, 0, 0], # override depending on where we want infection(s) to start
-        'vax_prop': [0.85] * 9,  # override with CO data
+        'vax_prop': [0.88] * 9,  # Colorado kindergarten 2025-26 (KDVR)
         'sim_duration_days': 250,
         'time_step_days': 0.25,
         "simulation_seed": 147125098488,
