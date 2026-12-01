@@ -1,5 +1,5 @@
 from simulator import DEFAULT_MSP_PARAMS, GroupedSEIR, run_scenario, effective_R
-from plots import plot_infectious
+from plots import plot_infectious, plot_infections_boxplot
 from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
@@ -46,13 +46,16 @@ scenarios = [
 ]
 
 scenario_means = []
+scenario_infections = []
 for name, restrict_by, restriction in scenarios:
     params['restrict_by'] = restrict_by
     params['restriction'] = restriction
     infections, curves, sim = run_scenario(params, n_reps=300)
     print(f"{name}: reproduction number {sim.R0:.2f}, effective R at start {effective_R(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}")
     scenario_means.append((name, curves.mean(axis=0)))
+    scenario_infections.append((name, infections))
 
 plot_infectious(sim.t, scenario_means, 'Mean of 300 runs per scenario')
+plot_infections_boxplot(scenario_infections)
 plt.show()
 

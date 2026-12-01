@@ -46,3 +46,21 @@ def plot_infectious(t, lines, title):
     ax.set_ylabel("Infectious students in the school")
     ax.legend()
     return fig
+
+def plot_infections_boxplot(scenario_infections, title='Total infections per scenario'):
+    names = [name for name, _ in scenario_infections]
+    data = [inf for _, inf in scenario_infections]
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.boxplot(data, showmeans=True)
+    ax.set_xticklabels(names)          # use tick_labels=names in boxplot() on matplotlib >= 3.9
+    ax.set_ylabel('Total infections')
+    ax.set_title(title)
+    ax.grid(True, axis='y', alpha=0.3)
+
+    # Overlay the individual runs so the shape of the distribution is visible
+    # rng = np.random.default_rng(0)
+    # for i, d in enumerate(data, start=1):
+    #     ax.scatter(i + rng.uniform(-0.15, 0.15, len(d)), d, s=6, alpha=0.25, color='gray')
+
+    return fig
