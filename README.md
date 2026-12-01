@@ -8,6 +8,7 @@ With uv:
 
 ```bash
 uv run python run_simulator.py
+uv run streamlit run app.py
 ```
 
 Without uv:
@@ -15,8 +16,9 @@ Without uv:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install matplotlib numpy pandas
+pip install matplotlib numpy pandas streamlit
 python run_simulator.py
+streamlit run app.py
 ```
 
 For windows without uv: 
