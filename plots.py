@@ -8,9 +8,8 @@ def contact_heatmap(C, grades, classes_per_grade, title):
     n = len(C)
     cmap = plt.get_cmap("Blues").copy()
     cmap.set_bad("white")
-    cmap.set_under("white")
     fig, ax = plt.subplots(figsize=(6.5, 6))
-    image = ax.pcolormesh(np.ma.masked_equal(C, 0), cmap=cmap, norm=LogNorm(vmin=0.01, vmax=15), edgecolors="lightgray", linewidth=0.3)
+    image = ax.pcolormesh(np.ma.masked_equal(C, 0), cmap=cmap, norm=LogNorm(vmin=0.001, vmax=15), edgecolors="lightgray", linewidth=0.3)
     ax.set_aspect("equal")
     if n <= 18:
         for i in range(n):
@@ -28,7 +27,7 @@ def contact_heatmap(C, grades, classes_per_grade, title):
     ax.set_xlabel("Contact class")
     ax.set_ylabel("Student class")
     ax.set_title(title)
-    colorbar = fig.colorbar(image, ax=ax, shrink=0.8, label="Contacts per student per day", ticks=[0.01, 0.1, 1, 10], format="%g")
+    colorbar = fig.colorbar(image, ax=ax, shrink=0.8, label="Contacts per student per day", ticks=[0.001, 0.01, 0.1, 1, 10], format="%g")
     colorbar.minorticks_off()
     fig.tight_layout()
     return fig
