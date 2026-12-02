@@ -48,8 +48,7 @@ def plot_infectious(t, lines, title):
     return fig
 
 def plot_infections_boxplot(scenario_infections, title='Total infections per scenario'):
-    #names = [name for name, _ in scenario_infections]
-    names = ["normal mixing", "only grade mixing", "only class mixing"]
+    names = [name for name, _ in scenario_infections]
     data = [inf for _, inf in scenario_infections]
 
     fig, ax = plt.subplots(figsize=(8, 5))

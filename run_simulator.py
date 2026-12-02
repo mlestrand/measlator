@@ -1,61 +1,73 @@
-from simulator import DEFAULT_MSP_PARAMS, GroupedSEIR, run_scenario, effective_R
-from plots import plot_infectious, plot_infections_boxplot
 from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
+from simulator import MeaslesParameters, GroupedSEIR, run_scenario, R_e_vaccinated
+from plots import plot_infectious, plot_infections_boxplot
 
-# the following setup can be adapted into a loop or function to run for multiple scenarios
-# or we can incorporate the sliders here but this is the general framework for running things
+# epiEngage starting values and school/contact sources
+# https://www.cdc.gov/measles/hcp/communication-resources/clinical-diagnosis-fact-sheet.html
+GRADES = ["K", "1", "2", "3", "4", "5", "6", "7", "8"]
+CLASS_SIZE = 17
+CLASSES_PER_GRADE = 4
+OWN_CLASS_WEIGHT = 0.76 # Stehle et al. 2011, own-class share
+OTHER_CLASSES_WEIGHT = 0.11 # Stehle et al. 2011, all other classes in the grade together
+DISTANT_GRADE_WEIGHT = 0.15 / 0.72 # Grantz et al. 2021, relative to an adjacent grade
 
-# create base params 
-params = deepcopy(DEFAULT_MSP_PARAMS)
+DEFAULT_PARAMS: MeaslesParameters = {
+    'R0': 15.0,
+    'incubation_period': 10.5, # 1/sigma
+    'infectious_period': 8, # 1/gamma
+    'vaccine_efficacy': 0.997, # 1.0 means perfect protection
+    'grade_sizes': [CLASS_SIZE * CLASSES_PER_GRADE] * len(GRADES),
+    'classes_per_grade': CLASSES_PER_GRADE,
+    'restrict_by': 'none',
+    'restriction': 0.8,
+    'contacts_per_day': 15, # Sparks et al. 2021
+    'same_grade_share': OWN_CLASS_WEIGHT + OTHER_CLASSES_WEIGHT,
+    'same_class_share': OWN_CLASS_WEIGHT,
+    'grade_contact_falloff': DISTANT_GRADE_WEIGHT,
+    'I0': [1] + [0] * (len(GRADES) - 1),
+    'vax_prop': [0.88] * len(GRADES), # Colorado kindergarten 2025-26 (KDVR)
+    'sim_duration_days': 250,
+    'time_step_days': 0.25,
+    'simulation_seed': 147125098488,
+    'save_all_transitions': False,
+    'n_reps': 300,
+}
 
-# override params with our values 
+PRESETS = {
+    "No restriction": ("none", 0.0),
+    "Between grades": ("grade", 0.8),
+    "Between classes": ("class", 0.8),
+}
 
-n_grades = 9 # grades K to 8
-grade_size = 300
-classes_per_grade = 3
 
-# the following are lists with values for each grade [K,1,2,...,8]
-# length of each list should be n_grades
-params['grade_sizes'] = [grade_size] * n_grades # pop size for each grade
-params['classes_per_grade'] = classes_per_grade
-params['I0'] = [1] + [0] * (n_grades - 1) # number of initial infections per grade
-params['vax_prop'] = [0.85] * n_grades # vaccine rates per grade 
+def main():
+    """Run one baseline simulation and the three preset scenarios, then show their plots."""
+    params = deepcopy(DEFAULT_PARAMS)
 
-# run single simulation 
-sim = GroupedSEIR(params)
-sim.simulate()
-single_run = sim.I.sum(axis=1)
+    sim = GroupedSEIR(params)
+    sim.simulate()
+    single_run = sim.I.sum(axis=1)
 
-# run many simulations and track infections
-infections, curves, sim = run_scenario(params, n_reps=300)
-# track effective R along simulations
-R_eff = effective_R(sim)
+    infections, curves, sim = run_scenario(params, n_reps=params['n_reps'])
+    R_e = R_e_vaccinated(sim)
+    plot_infectious(sim.t, [('single run', single_run), (f"mean of {params['n_reps']} runs", curves.mean(axis=0))], 'Normal mixing: one run and the mean of the runs')
 
-plot_infectious(sim.t, [('single run', single_run), ('mean of 300 runs', curves.mean(axis=0))], 'Normal mixing: one run and the mean of 300 runs')
+    scenario_means = []
+    scenario_infections = []
+    for name, (restrict_by, restriction) in PRESETS.items():
+        params['restrict_by'] = restrict_by
+        params['restriction'] = restriction
+        infections, curves, sim = run_scenario(params, n_reps=params['n_reps'])
+        print(f"{name}: R_e under restriction {sim.R_e:.2f}, R_e with vaccination {R_e_vaccinated(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}")
+        scenario_means.append((name, curves.mean(axis=0)))
+        scenario_infections.append((name, infections))
 
-# we'll need to repeat the above code for each of our 3 scenarios or for the sliders 
-# scenario 1: normal mixing
-# scenario 2: only mixing among grade levels
-# scenario 3: only mixing among classes (should be diagonal matrix)
-scenarios = [
-    ("normal mixing", "none", 0.0),
-    ("only mixing among grade levels", "grade", 1.0),
-    ("only mixing among classes", "class", 1.0),
-]
+    plot_infectious(sim.t, scenario_means, f"Mean of {params['n_reps']} runs per scenario")
+    plot_infections_boxplot(scenario_infections)
+    plt.show()
 
-scenario_means = []
-scenario_infections = []
-for name, restrict_by, restriction in scenarios:
-    params['restrict_by'] = restrict_by
-    params['restriction'] = restriction
-    infections, curves, sim = run_scenario(params, n_reps=300)
-    print(f"{name}: reproduction number {sim.R0:.2f}, effective R at start {effective_R(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}")
-    scenario_means.append((name, curves.mean(axis=0)))
-    scenario_infections.append((name, infections))
 
-plot_infectious(sim.t, scenario_means, 'Mean of 300 runs per scenario')
-plot_infections_boxplot(scenario_infections)
-plt.show()
-
+if __name__ == "__main__":
+    main()

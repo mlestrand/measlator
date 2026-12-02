@@ -26,35 +26,7 @@ class MeaslesParameters(TypedDict):
     time_step_days: float
     simulation_seed: int
     save_all_transitions: bool
-
-
-# setting the actual values for all of our parameters: 
-# [epiEngage's starting values] 
-# https://www.cdc.gov/measles/hcp/communication-resources/clinical-diagnosis-fact-sheet.html
-# Incubation: 11.5 days, so first symptoms 11.5 days since t0
-# Rash starts: 3 days after first symptoms, so 14.5 since t0
-# Infectious: 4 days before rash (so 10.5 days since t0), 4 days after (18.5 days since t0)
-DEFAULT_MSP_PARAMS: MeaslesParameters = \
-    {
-        'R0': 15.0,  
-        'incubation_period': 10.5, # 1/sigma
-        'infectious_period': 8, # 1/gamma 
-        'vaccine_efficacy': 0.997,  # 1.0 means perfect protection
-        'grade_sizes': [68] * 9,
-        'classes_per_grade': 4,
-        'restrict_by': 'none',
-        'restriction': 0.8,
-        'contacts_per_day': 15, # Sparks et al. 2021
-        'same_grade_share': 0.87, # Stehle et al. 2011
-        'same_class_share': 0.76, # Stehle et al. 2011
-        'grade_contact_falloff': 0.21, # Grantz et al. 2021
-        'I0': [1, 0, 0, 0, 0, 0, 0, 0, 0], # override depending on where we want infection(s) to start
-        'vax_prop': [0.88] * 9,  # Colorado kindergarten 2025-26 (KDVR)
-        'sim_duration_days': 250,
-        'time_step_days': 0.25,
-        "simulation_seed": 147125098488,
-        "save_all_transitions": False
-    }
+    n_reps: int
 
 
 # helper functions to calibrate an initial p value
@@ -172,8 +144,8 @@ class GroupedSEIR:
         self.p = calibrate_p(C_base, self.N, params['R0'], params["infectious_period"])
         assert 0 < self.p <= 1, f"p = {self.p:.3f} is not a valid probability; check R0 and contact matrix"
 
-        # realized R0 for this scenario (equals params['R0'] only when p was calibrated on this matrix)
-        self.R0 = self.p * ro_G_per_p
+        # effective reproduction number under the restriction, everyone susceptible (equals params['R0'] with no restriction)
+        self.R_e = self.p * ro_G_per_p
         self.vax_prop = np.repeat(params['vax_prop'], classes)
         self.I0 = np.zeros(self.n_pop)
         self.I0[::classes] = params['I0']
@@ -349,8 +321,8 @@ class GroupedSEIR:
 
 # 3. run the simulator many times 
 
-def run_scenario(params, n_reps=300):
-    """Run n_reps stochastic replicates; return total infections per replicate, school-wide infectious curves, and the simulator."""
+def run_scenario(params, n_reps=300, on_run=None):
+    """Run n_reps stochastic replicates; return infections, curves, and the simulator. on_run receives completed and total counts."""
     sim = GroupedSEIR(params)
     infections = np.zeros(n_reps)
     curves = np.zeros((n_reps, sim.n_steps))
@@ -359,9 +331,11 @@ def run_scenario(params, n_reps=300):
         sim.simulate()
         infections[r] = sim.S_to_E.sum()
         curves[r] = sim.I.sum(axis=1)
+        if on_run is not None:
+            on_run(r + 1, n_reps)
     return infections, curves, sim
 
-def effective_R(sim):
-    """Reproduction number at t=0 given vaccination (uses initial susceptibles)."""
+def R_e_vaccinated(sim):
+    """Effective reproduction number at t=0 with vaccination and the restriction (uses initial susceptibles)."""
     G_per_p_per_gamma = sim.C * (sim.S[0][:, None] / sim.N[None, :])
     return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(G_per_p_per_gamma)))
