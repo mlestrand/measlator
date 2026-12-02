@@ -12,16 +12,18 @@ class MeaslesParameters(TypedDict):
     incubation_period: float
     infectious_period: float
     vaccine_efficacy: float
-    grade_sizes: list[int]
+    grades: list[str]
+    class_size: int
     classes_per_grade: int
     restrict_by: str
     restriction: float
     contacts_per_day: float
-    same_grade_share: float
+    other_classes_share: float
     same_class_share: float
     grade_contact_falloff: float
-    I0: list[int]
-    vax_prop: list[float]
+    first_cases: int
+    first_grade: str
+    coverage: float
     sim_duration_days: int
     time_step_days: float
     simulation_seed: int
@@ -122,14 +124,13 @@ class GroupedSEIR:
 
         # contact matrix 
         classes = params['classes_per_grade']
-        school = (params['contacts_per_day'], params['same_grade_share'], params['same_class_share'], params['grade_contact_falloff'])
-        C_base, self.N = contact_matrix(params['grade_sizes'], classes, 'none', 0.0, *school)
-        self.C, _ = contact_matrix(params['grade_sizes'], classes, params['restrict_by'], params['restriction'], *school)
+        grade_sizes = [params['class_size'] * classes] * len(params['grades'])
+        same_grade_share = params['same_class_share'] + params['other_classes_share']
+        school = (params['contacts_per_day'], same_grade_share, params['same_class_share'], params['grade_contact_falloff'])
+        C_base, self.N = contact_matrix(grade_sizes, classes, 'none', 0.0, *school)
+        self.C, _ = contact_matrix(grade_sizes, classes, params['restrict_by'], params['restriction'], *school)
         self.n_pop = len(self.N)
 
-        # make sure there's one entry per grade
-        assert len(params['I0']) == len(params['grade_sizes'])
-        assert len(params['vax_prop']) == len(params['grade_sizes'])
         assert self.C.shape == (self.n_pop,self.n_pop)
 
         # disease parameters
@@ -146,9 +147,9 @@ class GroupedSEIR:
 
         # effective reproduction number under the restriction, everyone susceptible (equals params['R0'] with no restriction)
         self.R_e = self.p * ro_G_per_p
-        self.vax_prop = np.repeat(params['vax_prop'], classes)
+        self.vax_prop = np.full(self.n_pop, params['coverage'])
         self.I0 = np.zeros(self.n_pop)
-        self.I0[::classes] = params['I0']
+        self.I0[params['grades'].index(params['first_grade']) * classes] = params['first_cases']
 
         # time array
         self.t = np.linspace(0, params['sim_duration_days'], self.n_steps)

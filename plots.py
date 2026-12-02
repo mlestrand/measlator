@@ -2,10 +2,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 
-GRADES = ["K", "1", "2", "3", "4", "5", "6", "7", "8"]
 
-
-def contact_heatmap(C, classes_per_grade, title):
+def contact_heatmap(C, grades, classes_per_grade, title):
     """Heatmap of contacts per student per day, one cell for each pair of classes."""
     n = len(C)
     cmap = plt.get_cmap("Blues").copy()
@@ -19,10 +17,10 @@ def contact_heatmap(C, classes_per_grade, title):
             for j in range(n):
                 ax.text(j + 0.5, i + 0.5, f"{C[i, j]:.2f}", ha="center", va="center", fontsize=7 if n > 9 else 9, color="white" if C[i, j] > 1 else "black")
         ticks = [i + 0.5 for i in range(n)]
-        names = [f"{g}{chr(65 + a)}" if classes_per_grade > 1 else g for g in GRADES for a in range(classes_per_grade)]
+        names = [f"{g}{chr(65 + a)}" if classes_per_grade > 1 else g for g in grades for a in range(classes_per_grade)]
     else:
-        ticks = [i * classes_per_grade + classes_per_grade / 2 for i in range(len(GRADES))]
-        names = GRADES
+        ticks = [i * classes_per_grade + classes_per_grade / 2 for i in range(len(grades))]
+        names = grades
     ax.set_xticks(ticks)
     ax.set_yticks(ticks)
     ax.set_xticklabels(names, fontsize=8)
