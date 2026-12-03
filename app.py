@@ -144,11 +144,7 @@ def main():
         if run_clicked:
             with st.spinner("Running simulations..."):
                 if len(inputs) == 1:
-                    def update_progress(completed, total):
-                        """Show the number of completed runs."""
-                        status.caption(f"{completed} / {total} runs completed")
-
-                    outputs = [run_scenario(inputs[0][1], n_reps=inputs[0][1]['n_reps'], on_run=update_progress)]
+                    outputs = [run_scenario(inputs[0][1], n_reps=inputs[0][1]['n_reps'])]
                 else:
                     with ProcessPoolExecutor(max_workers=2) as pool:
                         futures = [pool.submit(run_scenario, scenario, scenario['n_reps']) for _, scenario in inputs]

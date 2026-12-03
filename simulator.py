@@ -145,158 +145,90 @@ class GroupedSEIR:
         # save a reference to the params dictionary to the simulator object
         self.params = params
 
-        # initialize compartments as 2D arrays [time_step, groups]
-        self.clear()
+        # starting compartments for each group
+        self.V0 = (self.vaccine_efficacy)*(self.N*self.vax_prop) # fully protected
+        self.S0 = np.maximum(self.N - self.I0 - self.V0, 0)
 
 
     def get_compartment_transition(self,
-                                   rate: float,
-                                   compartment_count: int) -> float:
+                                   rate,
+                                   compartment_count: np.ndarray) -> np.ndarray:
         """
         For a given compartment and a given rate, this calculates the number
-        of individuals transitioning out of the compartment.
+        of individuals transitioning out of the compartment, for every run and group at once.
         The calculation is stochastic.
 
         Parameters
         ----------
-        rate : double
+        rate : float or np.ndarray
             Force of infection for new infected, rate out of compartment
             otherwise.
-        compartment_count : int
-            Number of individuals in compartment.
+        compartment_count : np.ndarray
+            Number of individuals in compartment, shape (runs, groups).
 
         Returns
         -------
-        Number of individuals leaving compartment.
+        Number of individuals leaving compartment, shape (runs, groups).
 
         """
 
-        total_rate = rate * compartment_count
+        delta = self.RNG.poisson(rate * compartment_count)
+        return np.minimum(delta, compartment_count) # could potentially change to binomial but this protects from over-drawing
 
-        if total_rate > 0:
-            delta = self.RNG.poisson(total_rate) 
-            delta = min(delta, compartment_count) # could potentially change to binomial but this protects from over-drawing
-        else:
-            delta = 0
-
-        return delta
-
-    def calculate_compartment_updates(self,
-                                      ix_group: int,
-                                      lam: np.ndarray) -> dict:
+    def simulate(self, n_reps: int):
         """
-        Calculates changes in compartments for population ix_group.
+        Run n_reps stochastic replicates together, all runs advancing one time step at a time.
 
         Parameters
         ----------
-        ix_group : int
-            Index of group.
-        lam : np.ndarray
-            Per-day force of infection on each group at time `self.current_step`.
+        n_reps : int
+            Number of runs.
 
         Returns
         -------
-        dict:
-            Keys are: "dS, dE, dI, dR",
-            Values are the quantities at time `self.current_step`.
-
+        infections : np.ndarray
+            Total new infections in each run, shape (n_reps,).
+        curves : np.ndarray
+            Infectious students in each run at each time step, shape (n_reps, n_steps).
         """
-        t = self.current_step
         dt = self.dt
+        S = np.tile(self.S0, (n_reps, 1))
+        E = np.zeros((n_reps, self.n_pop))
+        I = np.tile(self.I0, (n_reps, 1))
 
-        force_of_infection = lam[ix_group] * dt
+        infections = np.zeros(n_reps)
+        curves = np.zeros((n_reps, self.n_steps))
+        curves[:, 0] = I.sum(axis=1)
 
-        dS_out = self.get_compartment_transition(force_of_infection, self.S[t, ix_group])
-        dE_out = self.get_compartment_transition(self.sigma * dt, self.E[t, ix_group])
-        dI_out = self.get_compartment_transition(self.gamma * dt, self.I[t, ix_group])
-        
+        for step in range(1, self.n_steps):
+            prevalence = I / self.N     # infectious fraction in each group, one row per run
+            lam = self.p * (prevalence @ self.C.T)   # per-day force of infection on each group, one row per run
 
-        dS = -dS_out
-        dE = dS_out - dE_out
-        dI = dE_out - dI_out
-        dR = dI_out
-        
+            new_exposed = self.get_compartment_transition(lam * dt, S)
+            new_infectious = self.get_compartment_transition(self.sigma * dt, E)
+            new_recovered = self.get_compartment_transition(self.gamma * dt, I)
 
-        updates_dict = {
-            "dS": dS, "dE": dE, "dI": dI, "dR": dR,
-            "dS_out": dS_out,
-        }
+            S = S - new_exposed
+            E = E + new_exposed - new_infectious
+            I = I + new_infectious - new_recovered
 
-        return updates_dict
+            infections += new_exposed.sum(axis=1)
+            curves[:, step] = I.sum(axis=1)
 
-    def step(self):
-        """Calculate one time step using Euler's method"""
-        if self.current_step >= self.n_steps - 1:
-            return False
-
-        prevalence = self.I[self.current_step] / self.N     # vector: infectious fraction in each group
-        lam = self.p * (self.C @ prevalence)   # per-day force of infection on each group
-
-        # Loop through populations
-        for ix_group in range(self.n_pop):
-            updates = self.calculate_compartment_updates(ix_group, lam)
-            current_step = self.current_step
-
-            # Creates view of same array in memory, NOT a copy
-            S, E, I, R, V = self.S, self.E, self.I, self.R, self.V
-            S_to_E = self.S_to_E
-
-            # update compartments using Euler's method
-            S[current_step + 1, ix_group] = S[current_step, ix_group] + updates["dS"]
-            E[current_step + 1, ix_group] = E[current_step, ix_group] + updates["dE"]
-            I[current_step + 1, ix_group] = I[current_step, ix_group] + updates["dI"]
-            R[current_step + 1, ix_group] = R[current_step, ix_group] + updates["dR"]
-            V[current_step + 1, ix_group] = V[current_step, ix_group]
-            
-            S_to_E[current_step + 1, ix_group] = updates["dS_out"]
-
-                
-        self.current_step += 1
-        return True
-
-    def simulate(self):
-        """Run simulation for all time steps"""
-        while self.step():
-            pass
-
-    def clear(self):
-
-        self.S = np.zeros((self.n_steps, self.n_pop))
-        self.E = np.zeros((self.n_steps, self.n_pop))
-        self.I = np.zeros((self.n_steps, self.n_pop))
-        self.R = np.zeros((self.n_steps, self.n_pop))
-        self.V = np.zeros((self.n_steps, self.n_pop)) 
-    
-        self.S_to_E = np.zeros((self.n_steps, self.n_pop))
-
-        N = self.N
-
-        self.I[0] = self.I0
-        self.V[0] = (self.vaccine_efficacy)*(N*self.vax_prop) # fully protected
-        self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
-
-        self.current_step = 0
+        return infections, curves
 
 
 # 3. run the simulator many times 
 
-def run_scenario(params, n_reps=300, on_run=None):
-    """Run n_reps stochastic replicates; return infections, curves, and the simulator. on_run receives completed and total counts."""
+def run_scenario(params, n_reps=300):
+    """Run n_reps stochastic replicates; return infections, curves, and the simulator."""
     sim = GroupedSEIR(params)
-    infections = np.zeros(n_reps)
-    curves = np.zeros((n_reps, sim.n_steps))
-    for r in range(n_reps):
-        sim.clear()
-        sim.simulate()
-        infections[r] = sim.S_to_E.sum()
-        curves[r] = sim.I.sum(axis=1)
-        if on_run is not None:
-            on_run(r + 1, n_reps)
+    infections, curves = sim.simulate(n_reps)
     return infections, curves, sim
 
 def R_e_vaccinated(sim):
     """Effective reproduction number at t=0 with vaccination and the restriction (uses initial susceptibles)."""
-    G_per_p_per_gamma = sim.C * (sim.S[0][:, None] / sim.N[None, :])
+    G_per_p_per_gamma = sim.C * (sim.S0[:, None] / sim.N[None, :])
     return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(G_per_p_per_gamma)))
 
 def outbreak_probability(infections, min_cases=3, index_cases=1):
