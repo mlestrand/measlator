@@ -73,9 +73,10 @@ def main():
         with st.expander("Advanced"):
             st.markdown("**Contact**")
             st.number_input("Contacts per student per day", min_value=0.1, key="contacts_per_day")
-            st.number_input("Contact weight for own class", min_value=0.0, max_value=1.0, step=0.01, key="same_class_share")
-            st.number_input("Contact weight for other classes in grade", min_value=0.0, max_value=1.0, step=0.01, key="other_classes_share", help="For all other classes in the grade together.")
-            st.number_input("Contact weight for grades 2+ apart", min_value=0.0, step=0.001, format="%.4f", key="grade_contact_falloff", help="Relative to adjacent grades.")
+            st.number_input("Contact share for own class", min_value=0.0, max_value=1.0, step=0.01, key="same_class_share", help="Stehle et al. 2011")
+            st.number_input("Contact share for other classes in grade", min_value=0.0, max_value=1.0, step=0.01, key="other_classes_share", help="Stehle et al. 2011")
+            st.number_input("Contact share for grades one apart", min_value=0.0, max_value=1.0, step=0.001, format="%.4f", key="next_grade_share", help="Grantz et al. 2021")
+            st.number_input("Contact share for grades 2+ apart", value=1 - s.same_class_share - s.other_classes_share - s.next_grade_share, format="%.4f", disabled=True, help="The remainder: 1 minus the three shares above.")
             st.markdown("**Disease**")
             st.number_input("$R_0$", min_value=0.1, key="R0")
             st.number_input("Latent period (days)", min_value=0.1, key="incubation_period")
@@ -91,8 +92,8 @@ def main():
         add_clicked = add_col.button("Add", width="stretch", help="Add these inputs as a scenario. Run then simulates every added scenario together.")
         run_clicked = run_col.button("Run", type="primary", width="stretch")
 
-    if s.same_class_share + s.other_classes_share > 1:
-        st.error("The two contact weights inside a grade cannot add to more than 1.")
+    if s.same_class_share + s.other_classes_share + s.next_grade_share > 1:
+        st.error("The three contact shares cannot add to more than 1.")
         st.stop()
 
     params = {key: s[key] for key in DEFAULTS}

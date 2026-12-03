@@ -19,7 +19,7 @@ class MeaslesParameters(TypedDict):
     contacts_per_day: float
     other_classes_share: float
     same_class_share: float
-    grade_contact_falloff: float
+    next_grade_share: float
     first_cases: int
     first_grade: str
     coverage: float
@@ -39,7 +39,7 @@ def calibrate_p(C, N, R0, infectious_period):
     G_per_p = generation_matrix_per_p(C, N, infectious_period)
     return R0 / np.max(np.abs(np.linalg.eigvals(G_per_p)))
 
-def contact_matrix(grade_sizes, classes_per_grade, restrict_by, r, c, s, s_class, rho):
+def contact_matrix(grade_sizes, classes_per_grade, restrict_by, r, c, same_class, other_classes, next_grade):
     """Build the class contact matrix for a school.
 
     Parameters
@@ -49,9 +49,9 @@ def contact_matrix(grade_sizes, classes_per_grade, restrict_by, r, c, s, s_class
     restrict_by : 'none', 'grade', or 'class'
     r : restriction strength, 0 to 1
     c : average contacts per student per day
-    s : average same-grade share
-    s_class : same-class share
-    rho : grade contact falloff
+    same_class : share of a student's contacts in the own class
+    other_classes : share with the other classes of the grade together
+    next_grade : share with grades one apart; grades 2+ apart get the rest
 
     Returns
     -------
@@ -68,17 +68,17 @@ def contact_matrix(grade_sizes, classes_per_grade, restrict_by, r, c, s, s_class
     same_grade = grade_gap == 0
     own_class = np.eye(len(class_sizes), dtype=bool)
 
-    gap_weight = np.where(grade_gap == 1, 1.0, rho)
-    gap_weight[same_grade] = 0
-    cross_grade = gap_weight * class_sizes[None, :]
-    rate = c * (1 - s) * class_sizes.sum() / (class_sizes @ cross_grade.sum(axis=1))
-    C = rate * cross_grade
+    C = np.zeros((len(class_sizes), len(class_sizes)))
+    far_grades = 1 - same_class - other_classes - next_grade
+    for share, pairs in ((next_grade, grade_gap == 1), (far_grades, grade_gap >= 2)):
+        reach = pairs * class_sizes[None, :]
+        C += c * share * class_sizes.sum() / (class_sizes @ reach.sum(axis=1)) * reach
 
     if classes_per_grade == 1:
-        C[own_class] = c * s
+        C[own_class] = c * (same_class + other_classes)
     else:
-        C[same_grade] = c * (s - s_class) / (classes_per_grade - 1)
-        C[own_class] = c * s_class
+        C[same_grade] = c * other_classes / (classes_per_grade - 1)
+        C[own_class] = c * same_class
 
     if restrict_by in ("grade", "class"):
         C[~same_grade] = C[~same_grade] * (1 - r)
@@ -115,8 +115,7 @@ class GroupedSEIR:
         # contact matrix 
         classes = params['classes_per_grade']
         grade_sizes = [params['class_size'] * classes] * len(params['grades'])
-        same_grade_share = params['same_class_share'] + params['other_classes_share']
-        school = (params['contacts_per_day'], same_grade_share, params['same_class_share'], params['grade_contact_falloff'])
+        school = (params['contacts_per_day'], params['same_class_share'], params['other_classes_share'], params['next_grade_share'])
         C_base, self.N = contact_matrix(grade_sizes, classes, 'none', 0.0, *school)
         self.C, _ = contact_matrix(grade_sizes, classes, params['restrict_by'], params['restriction'], *school)
         self.n_pop = len(self.N)

@@ -15,7 +15,7 @@ DEFAULTS = {
     'contacts_per_day': 15.0, # Sparks et al. 2021
     'same_class_share': 0.76, # Stehle et al. 2011
     'other_classes_share': 0.11, # Stehle et al. 2011, all other classes in the grade together
-    'grade_contact_falloff': 0.15 / 0.72, # Grantz et al. 2021, relative to an adjacent grade
+    'next_grade_share': 0.0752, # Grantz et al. 2021, grades one apart
     'R0': 15.0,
     'incubation_period': 10.5, # 1/sigma
     'infectious_period': 8.0, # 1/gamma
