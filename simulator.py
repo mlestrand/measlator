@@ -340,3 +340,10 @@ def R_e_vaccinated(sim):
     """Effective reproduction number at t=0 with vaccination and the restriction (uses initial susceptibles)."""
     G_per_p_per_gamma = sim.C * (sim.S[0][:, None] / sim.N[None, :])
     return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(G_per_p_per_gamma)))
+
+def outbreak_probability(infections, min_cases=3, index_cases=1):
+    infections = np.asarray(infections)
+    n = len(infections)
+    k = int(np.sum(infections + index_cases >= min_cases))
+    p_hat = k / n
+    return p_hat
