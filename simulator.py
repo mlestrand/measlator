@@ -268,7 +268,7 @@ class GroupedSEIR:
         N = self.N
 
         self.I[0] = self.I0
-        self.V[0] = np.round((self.vaccine_efficacy)*(N*self.vax_prop)) # fully protected
+        self.V[0] = (self.vaccine_efficacy)*(N*self.vax_prop) # fully protected
         self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
 
         self.current_step = 0
