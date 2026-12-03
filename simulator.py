@@ -176,7 +176,7 @@ class GroupedSEIR:
 
         # initialize compartments 
         self.I[0] = self.I0 # initial infected 
-        self.V[0] = (self.vaccine_efficacy)*(N*self.vax_prop) # fully protected 
+        self.V[0] = np.round((self.vaccine_efficacy)*(N*self.vax_prop)) # fully protected 
         # initially susceptible are total pop - infected - fully protected via vaccination
         self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
 
