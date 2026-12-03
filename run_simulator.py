@@ -44,6 +44,7 @@ def main():
         params = DEFAULTS | preset
         infections, curves, sim = run_scenario(params, n_reps=params['n_reps'])
         prob_outbreak = outbreak_probability(infections, min_cases=3, index_cases=params['first_cases'])
+        #print(f"p {sim.p:.3f}")
         if params['restrict_by'] == 'none':
             plot_infectious(sim.t, [('single run', curves[0]), (f"mean of {params['n_reps']} runs", curves.mean(axis=0))], 'Normal mixing: one run and the mean of the runs')
         print(f"{name}: R_e under restriction {sim.R_e:.2f}, R_e with vaccination {R_e_vaccinated(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}, outbreak probability {prob_outbreak:.2f}")
