@@ -4,7 +4,7 @@ from matplotlib.colors import LogNorm
 
 
 def contact_heatmap(C, grades, classes_per_grade, title):
-    """Heatmap of contacts per student per day, one cell for each pair of classes."""
+    """Heatmap of a class contact matrix."""
     n = len(C)
     cmap = plt.get_cmap("Blues").copy()
     cmap.set_bad("white")
@@ -34,7 +34,7 @@ def contact_heatmap(C, grades, classes_per_grade, title):
 
 
 def plot_infectious(t, lines, title):
-    """Plot infectious students over time, one line per (label, values) pair in lines."""
+    """Plot infectious students over time."""
     fig, ax = plt.subplots()
     for label, infectious in lines:
         ax.plot(t, infectious, label=label)

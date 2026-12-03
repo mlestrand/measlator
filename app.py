@@ -12,7 +12,7 @@ RESTRICT_LABELS = {"none": "None", "grade": "Between grades", "class": "Between 
 
 
 def apply_preset():
-    """Fill every field with the defaults plus the chosen preset."""
+    """Fill the inputs from the chosen preset."""
     name = st.session_state.preset
     if name is not None:
         st.session_state.update(DEFAULTS | PRESETS[name])
@@ -21,7 +21,7 @@ def apply_preset():
 
 
 def png_bytes(fig, height):
-    """Render a figure as PNG bytes at a fixed height."""
+    """Render a figure as PNG bytes."""
     fig.set_size_inches(6.4, height)
     fig.tight_layout()
     buffer = io.BytesIO()
@@ -36,7 +36,7 @@ def remove_scenario(number):
 
 
 def matrix_panel(scenario, key):
-    """Show one scenario's stats, contact matrix, download button, and school line."""
+    """Show one scenario's contact matrix panel."""
     with st.container(horizontal=True, gap="xsmall"):
         for stat, tip in scenario["stats"]:
             st.markdown(stat, help=tip, width="content")

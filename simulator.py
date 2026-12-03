@@ -40,7 +40,7 @@ def calibrate_p(C, N, R0, infectious_period):
     return R0 / np.max(np.abs(np.linalg.eigvals(G_per_p)))
 
 def contact_matrix(grade_sizes, classes_per_grade, restrict_by, r, c, s, s_class, rho):
-    """Build the contact matrix for a school, one row and column per class.
+    """Build the class contact matrix for a school.
 
     Parameters
     ----------
@@ -95,10 +95,10 @@ class GroupedSEIR:
     def __init__(self,
                  params: MeaslesParameters):
         """
-        Initialize grouped SEIR model
+        Set up the grouped SEIR model.
 
         Parameters:
-        params: MeaslesParameters instance with the school, contact, disease, and run settings
+        params: MeaslesParameters
         """
 
         # define all variables:
@@ -154,21 +154,18 @@ class GroupedSEIR:
                                    rate,
                                    compartment_count: np.ndarray) -> np.ndarray:
         """
-        For a given compartment and a given rate, this calculates the number
-        of individuals transitioning out of the compartment, for every run and group at once.
-        The calculation is stochastic.
+        Draw the number of individuals leaving a compartment in one time step.
 
         Parameters
         ----------
         rate : float or np.ndarray
-            Force of infection for new infected, rate out of compartment
-            otherwise.
+            Expected exits per individual in one time step.
         compartment_count : np.ndarray
-            Number of individuals in compartment, shape (runs, groups).
+            Individuals in the compartment, shape (runs, groups).
 
         Returns
         -------
-        Number of individuals leaving compartment, shape (runs, groups).
+        Individuals leaving the compartment, shape (runs, groups).
 
         """
 
@@ -177,7 +174,7 @@ class GroupedSEIR:
 
     def simulate(self, n_reps: int):
         """
-        Run n_reps stochastic replicates together, all runs advancing one time step at a time.
+        Run n_reps stochastic replicates.
 
         Parameters
         ----------
@@ -221,13 +218,13 @@ class GroupedSEIR:
 # 3. run the simulator many times 
 
 def run_scenario(params, n_reps=300):
-    """Run n_reps stochastic replicates; return infections, curves, and the simulator."""
+    """Run one scenario; return infections, curves, and the simulator."""
     sim = GroupedSEIR(params)
     infections, curves = sim.simulate(n_reps)
     return infections, curves, sim
 
 def R_e_vaccinated(sim):
-    """Effective reproduction number at t=0 with vaccination and the restriction (uses initial susceptibles)."""
+    """Effective reproduction number at the start, with vaccination."""
     G_per_p_per_gamma = sim.C * (sim.S0[:, None] / sim.N[None, :])
     return sim.p * sim.params['infectious_period'] * np.max(np.abs(np.linalg.eigvals(G_per_p_per_gamma)))
 

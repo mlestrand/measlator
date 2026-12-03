@@ -36,7 +36,7 @@ PRESETS = {
 
 
 def main():
-    """Run the three preset scenarios, then show their plots."""
+    """Run the preset scenarios and show their plots."""
     scenario_means = []
     scenario_infections = []
     for name, preset in PRESETS.items():
