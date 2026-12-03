@@ -1,5 +1,4 @@
 import io
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 import numpy as np
 import matplotlib.pyplot as plt
@@ -141,19 +140,10 @@ def main():
     with sim_col:
         st.subheader("Simulation")
         inputs = [(scenario["name"], scenario["params"]) for scenario in to_run]
-        status = st.empty()
         if run_clicked:
             with st.spinner("Running simulations..."):
-                if len(inputs) == 1:
-                    outputs = [run_scenario(inputs[0][1], n_reps=inputs[0][1]['n_reps'])]
-                else:
-                    with ProcessPoolExecutor(max_workers=2) as pool:
-                        futures = [pool.submit(run_scenario, scenario, scenario['n_reps']) for _, scenario in inputs]
-                        for completed, _ in enumerate(as_completed(futures), start=1):
-                            status.caption(f"{completed} of {len(inputs)} scenarios completed")
-                        outputs = [future.result() for future in futures]
+                outputs = [run_scenario(scenario, n_reps=scenario['n_reps']) for _, scenario in inputs]
             results = [(label, infections, curves.mean(axis=0), run_sim.t) for (label, _), (infections, curves, run_sim) in zip(inputs, outputs)]
-            status.empty()
             s.result = {"inputs": inputs, "results": results, "run_id": datetime.now().strftime("%Y%m%d-%H%M%S")}
         if "result" not in s:
             st.markdown("Press **Run** to simulate, or **Add** to compare scenarios.")
