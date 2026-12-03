@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from simulator import run_scenario, R_e_vaccinated, outbreak_probability
-from plots import plot_infectious, plot_infections_boxplot
+from plots import plot_infectious, plot_infections_boxplot, plot_runs
 
 # epiEngage starting values and school/contact sources
 # https://www.cdc.gov/measles/hcp/communication-resources/clinical-diagnosis-fact-sheet.html
@@ -49,6 +49,7 @@ def main():
         print(f"{name}: R_e under restriction {sim.R_e:.2f}, R_e with vaccination {R_e_vaccinated(sim):.2f}, mean infections {infections.mean():.1f}, median {np.median(infections):.0f}, outbreak probability {prob_outbreak:.2f}")
         scenario_means.append((name, curves.mean(axis=0)))
         scenario_infections.append((name, infections))
+        plot_runs(sim.t, curves, f"{name}: 10 random runs")   
 
     plot_infectious(sim.t, scenario_means, f"Mean of {params['n_reps']} runs per scenario")
     plot_infections_boxplot(scenario_infections)

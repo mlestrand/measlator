@@ -61,3 +61,40 @@ def plot_infections_boxplot(scenario_infections, title='Total infections per sce
         ax.scatter(i + rng.uniform(-0.15, 0.15, len(d)), d, s=6, alpha=0.25, color='gray')
 
     return fig
+
+def plot_runs(t, curves, title, n_runs=10, seed=0, show_mean=True,
+              infections=None, only_outbreaks=False, min_cases=3, index_cases=1):
+    """Plot infectious students over time for randomly chosen individual runs.
+
+    t              : time array, shape (n_steps,)
+    curves         : array of shape (n_reps, n_steps), one row per run
+    n_runs         : how many runs to draw
+    seed           : fixes which runs are picked, so the plot is reproducible
+    show_mean      : overlay the mean of all runs as a thick black line
+    infections     : total new infections per run, needed if only_outbreaks=True
+    only_outbreaks : pick only from runs that reach min_cases total cases
+    """
+    rng = np.random.default_rng(seed)
+
+    pool = np.arange(len(curves))
+    if only_outbreaks:
+        if infections is None:
+            raise ValueError("only_outbreaks=True needs the infections array")
+        pool = np.flatnonzero(np.asarray(infections) + index_cases >= min_cases)
+        if len(pool) == 0:
+            raise ValueError("no runs reached the outbreak threshold")
+
+    chosen = rng.choice(pool, size=min(n_runs, len(pool)), replace=False)
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+    for i in chosen:
+        ax.plot(t, curves[i], color='gray', linewidth=1, alpha=0.7)
+    if show_mean:
+        ax.plot(t, curves.mean(axis=0), color='black', linewidth=2.5,
+                label=f"mean of all {len(curves)} runs")
+        ax.legend()
+    ax.set_title(title)
+    ax.set_xlabel("Time (days)")
+    ax.set_ylabel("Infectious students in the school")
+    ax.grid(True, alpha=0.3)
+    return fig
