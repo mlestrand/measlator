@@ -159,7 +159,7 @@ def main():
             status.empty()
             s.result = {"inputs": inputs, "results": results, "run_id": datetime.now().strftime("%Y%m%d-%H%M%S")}
         if "result" not in s:
-            st.markdown("Press **Run** to simulate these inputs, or **Add** to compare several scenarios.")
+            st.markdown("Press **Run** to simulate, or **Add** to compare scenarios.")
         else:
             results, run_id = s.result["results"], s.result["run_id"]
             if s.result["inputs"] != inputs:
