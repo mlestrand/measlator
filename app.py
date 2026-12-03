@@ -150,7 +150,7 @@ def main():
 
                     outputs = [run_scenario(inputs[0][1], n_reps=inputs[0][1]['n_reps'], on_run=update_progress)]
                 else:
-                    with ProcessPoolExecutor() as pool:
+                    with ProcessPoolExecutor(max_workers=2) as pool:
                         futures = [pool.submit(run_scenario, scenario, scenario['n_reps']) for _, scenario in inputs]
                         for completed, _ in enumerate(as_completed(futures), start=1):
                             status.caption(f"{completed} of {len(inputs)} scenarios completed")
