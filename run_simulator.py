@@ -25,7 +25,6 @@ DEFAULTS = {
     'sim_duration_days': 250,
     'time_step_days': 0.25,
     'simulation_seed': 147125098488,
-    'save_all_transitions': False,
     'n_reps': 300,
 }
 

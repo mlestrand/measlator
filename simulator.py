@@ -1,5 +1,4 @@
 # imports 
-import pandas as pd
 import numpy as np
 from typing import TypedDict
 
@@ -27,7 +26,6 @@ class MeaslesParameters(TypedDict):
     sim_duration_days: int
     time_step_days: float
     simulation_seed: int
-    save_all_transitions: bool
     n_reps: int
 
 
@@ -100,19 +98,11 @@ class GroupedSEIR:
         Initialize grouped SEIR model
 
         Parameters:
-        params: MeaslesParameters instance with disease parameters and movement rates
-        N: array of population sizes
-        I0: array of initial infectious cases
-        T: total simulation time
-        dt: time step size
-        C: contact matrix 
+        params: MeaslesParameters instance with the school, contact, disease, and run settings
         """
 
         # define all variables:
 
-        self.save_all_transitions = params["save_all_transitions"]
-
-        self.steps_per_day = int(1.0 / params['time_step_days']) # steps per day
         self.dt = params['time_step_days'] # dt
         self.n_steps = 1 + int(
             params['sim_duration_days'] / self.dt)  # number of time steps
@@ -130,8 +120,6 @@ class GroupedSEIR:
         C_base, self.N = contact_matrix(grade_sizes, classes, 'none', 0.0, *school)
         self.C, _ = contact_matrix(grade_sizes, classes, params['restrict_by'], params['restriction'], *school)
         self.n_pop = len(self.N)
-
-        assert self.C.shape == (self.n_pop,self.n_pop)
 
         # disease parameters
         self.sigma = 1.0 / params["incubation_period"]
@@ -158,30 +146,7 @@ class GroupedSEIR:
         self.params = params
 
         # initialize compartments as 2D arrays [time_step, groups]
-        self.S = np.zeros((self.n_steps, self.n_pop))
-        self.E = np.zeros((self.n_steps, self.n_pop))
-        self.I = np.zeros((self.n_steps, self.n_pop))
-        self.R = np.zeros((self.n_steps, self.n_pop))
-        self.V = np.zeros((self.n_steps, self.n_pop))
-
-        self.S_to_E = np.zeros((self.n_steps, self.n_pop))
-
-        # extra storage of transition variables
-        if self.save_all_transitions:
-            self.E_to_I = np.zeros((self.n_steps, self.n_pop))
-            self.I_to_R = np.zeros((self.n_steps, self.n_pop))
-
-        params = self.params
-        N = self.N
-
-        # initialize compartments 
-        self.I[0] = self.I0 # initial infected 
-        self.V[0] = np.round((self.vaccine_efficacy)*(N*self.vax_prop)) # fully protected 
-        # initially susceptible are total pop - infected - fully protected via vaccination
-        self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
-
-        # current step tracker
-        self.current_step = 0
+        self.clear()
 
 
     def get_compartment_transition(self,
@@ -253,7 +218,7 @@ class GroupedSEIR:
 
         updates_dict = {
             "dS": dS, "dE": dE, "dI": dI, "dR": dR,
-            "dS_out": dS_out, "dE_out": dE_out, "dI_out": dI_out,
+            "dS_out": dS_out,
         }
 
         return updates_dict
@@ -271,8 +236,6 @@ class GroupedSEIR:
             # Creates view of same array in memory, NOT a copy
             S, E, I, R, V = self.S, self.E, self.I, self.R, self.V
             S_to_E = self.S_to_E
-            if self.save_all_transitions:
-                E_to_I, I_to_R,  = self.E_to_I, self.I_to_R
 
             # update compartments using Euler's method
             S[current_step + 1, ix_group] = S[current_step, ix_group] + updates["dS"]
@@ -283,10 +246,6 @@ class GroupedSEIR:
             
             S_to_E[current_step + 1, ix_group] = updates["dS_out"]
 
-            # Also update transition variables history
-            if self.save_all_transitions:
-                E_to_I[current_step + 1, ix_group] = updates["dE_out"]
-                I_to_R[current_step + 1, ix_group] = updates["dI_out"]
                 
         self.current_step += 1
         return True
@@ -306,15 +265,10 @@ class GroupedSEIR:
     
         self.S_to_E = np.zeros((self.n_steps, self.n_pop))
 
-        if self.save_all_transitions:
-            self.E_to_I = np.zeros((self.n_steps, self.n_pop))
-            self.I_to_R = np.zeros((self.n_steps, self.n_pop))
-            
-        params = self.params
         N = self.N
 
         self.I[0] = self.I0
-        self.V[0] = (self.vaccine_efficacy)*(N*self.vax_prop)
+        self.V[0] = np.round((self.vaccine_efficacy)*(N*self.vax_prop)) # fully protected
         self.S[0] = np.maximum(N - self.I[0] - self.V[0], 0) 
 
         self.current_step = 0
