@@ -182,7 +182,8 @@ class GroupedSEIR:
         return delta
 
     def calculate_compartment_updates(self,
-                                      ix_group: int) -> dict:
+                                      ix_group: int,
+                                      lam: np.ndarray) -> dict:
         """
         Calculates changes in compartments for population ix_group.
 
@@ -190,6 +191,8 @@ class GroupedSEIR:
         ----------
         ix_group : int
             Index of group.
+        lam : np.ndarray
+            Per-day force of infection on each group at time `self.current_step`.
 
         Returns
         -------
@@ -201,8 +204,6 @@ class GroupedSEIR:
         t = self.current_step
         dt = self.dt
 
-        prevalence = self.I[t] / self.N     # vector: infectious fraction in each group
-        lam = self.p * (self.C @ prevalence)   # per-day force of infection on each group
         force_of_infection = lam[ix_group] * dt
 
         dS_out = self.get_compartment_transition(force_of_infection, self.S[t, ix_group])
@@ -228,9 +229,12 @@ class GroupedSEIR:
         if self.current_step >= self.n_steps - 1:
             return False
 
+        prevalence = self.I[self.current_step] / self.N     # vector: infectious fraction in each group
+        lam = self.p * (self.C @ prevalence)   # per-day force of infection on each group
+
         # Loop through populations
         for ix_group in range(self.n_pop):
-            updates = self.calculate_compartment_updates(ix_group)
+            updates = self.calculate_compartment_updates(ix_group, lam)
             current_step = self.current_step
 
             # Creates view of same array in memory, NOT a copy
